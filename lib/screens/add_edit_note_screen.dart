@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import 'package:native_exif/native_exif.dart';
 import '../models/note.dart';
 import '../providers/diary_provider.dart';
+import '../services/ai_service.dart';
 
 class AddEditNoteScreen extends StatefulWidget {
   final Note? note;
@@ -22,6 +24,8 @@ class _AddEditNoteScreenState extends State<AddEditNoteScreen> {
   DateTime _selectedDate = DateTime.now();
   String? _imagePath;
   final ImagePicker _picker = ImagePicker();
+  final AIService _aiService = AIService();
+  bool _isGenerating = false;
 
   @override
   void initState() {
@@ -44,9 +48,77 @@ class _AddEditNoteScreenState extends State<AddEditNoteScreen> {
   Future<void> _pickImage() async {
     final XFile? image = await _picker.pickImage(source: ImageSource.gallery);
     if (image != null) {
+      DateTime? imageDate;
+      try {
+        final exif = await Exif.fromPath(image.path);
+        final originalDate = await exif.getOriginalDate();
+        await exif.close();
+        if (originalDate != null) {
+          imageDate = originalDate;
+        }
+      } catch (e) {
+        // Prepare to ignore if exif data is missing or corrupted
+        debugPrint('Error reading EXIF data: $e');
+      }
+
       setState(() {
         _imagePath = image.path;
+        if (imageDate != null) {
+          _selectedDate = imageDate;
+        }
       });
+    }
+  }
+
+  Future<void> _generateTitle() async {
+    if (_contentController.text.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Wpisz treść notatki, aby wygenerować tytuł.')),
+      );
+      return;
+    }
+    setState(() => _isGenerating = true);
+    try {
+      final title = await _aiService.generateTitle(_contentController.text);
+      if (title.isNotEmpty) {
+        setState(() {
+          _titleController.text = title;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Błąd AI: ${e.toString()}')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isGenerating = false);
+    }
+  }
+
+  Future<void> _expandNote() async {
+    if (_contentController.text.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Wpisz treść notatki, aby ją rozwinąć.')),
+      );
+      return;
+    }
+    setState(() => _isGenerating = true);
+    try {
+      final expanded = await _aiService.expandNote(_contentController.text);
+      if (expanded.isNotEmpty) {
+        setState(() {
+          _contentController.text = expanded;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Błąd AI: ${e.toString()}')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isGenerating = false);
     }
   }
 
@@ -137,7 +209,27 @@ class _AddEditNoteScreenState extends State<AddEditNoteScreen> {
                   ),
                 ],
               ),
+
               const SizedBox(height: 16),
+              if (_isGenerating)
+                const LinearProgressIndicator(
+                   backgroundColor: Color(0xFFE1BEE7),
+                   color: Color(0xFFAB47BC),
+                ),
+              if (_isGenerating) const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton.icon(
+                    onPressed: _isGenerating ? null : _generateTitle,
+                    icon: const Icon(Icons.auto_awesome, size: 18),
+                    label: const Text('Generuj Tytuł'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: const Color(0xFFE91E63),
+                    ),
+                  ),
+                ],
+              ),
               TextFormField(
                 controller: _contentController,
                 decoration: const InputDecoration(
@@ -152,6 +244,19 @@ class _AddEditNoteScreenState extends State<AddEditNoteScreen> {
                   }
                   return null;
                 },
+              ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton.icon(
+                    onPressed: _isGenerating ? null : _expandNote,
+                    icon: const Icon(Icons.auto_fix_high, size: 18),
+                    label: const Text('Rozwiń (AI)'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: const Color(0xFF9C27B0),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 16),
               if (_imagePath != null)
