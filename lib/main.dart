@@ -3,12 +3,15 @@ import 'package:provider/provider.dart';
 
 import 'providers/diary_provider.dart';
 import 'providers/task_provider.dart';
+import 'services/ai_service.dart';
 import 'screens/main_screen.dart';
 
 void main() {
   runApp(
     MultiProvider(
       providers: [
+        // #8 — single shared AIService instance; avoids repeated secure-storage reads
+        Provider<AIService>(create: (_) => AIService()),
         ChangeNotifierProvider(create: (_) => DiaryProvider()..loadNotes()),
         ChangeNotifierProvider(create: (_) => TaskProvider()..loadTasks()),
       ],
@@ -29,22 +32,6 @@ class MyApp extends StatelessWidget {
         useMaterial3: true,
       ),
       home: const MainScreen(),
-    );
-  }
-}
-
-class PlaceholderScreen extends StatelessWidget {
-  const PlaceholderScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Memory Diary'),
-      ),
-      body: const Center(
-        child: Text('Welcome to Memory Diary & Planner'),
-      ),
     );
   }
 }

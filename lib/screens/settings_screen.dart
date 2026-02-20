@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../services/ai_service.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -10,12 +11,16 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   final _apiKeyController = TextEditingController();
-  final _aiService = AIService();
   bool _isLoading = true;
+  bool _isValidating = false;
+
+  // #8 — resolved from the shared Provider, not created fresh here
+  late final AIService _aiService;
 
   @override
   void initState() {
     super.initState();
+    _aiService = context.read<AIService>();
     _loadApiKey();
   }
 
@@ -24,17 +29,50 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (apiKey != null) {
       _apiKeyController.text = apiKey;
     }
-    setState(() {
-      _isLoading = false;
-    });
+    if (mounted) setState(() => _isLoading = false);
   }
 
   Future<void> _saveApiKey() async {
-    await _aiService.saveApiKey(_apiKeyController.text.trim());
-    if (mounted) {
+    final key = _apiKeyController.text.trim();
+    if (key.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('API Key saved successfully')),
+        const SnackBar(content: Text('Wprowadź klucz API')),
       );
+      return;
+    }
+
+    setState(() => _isValidating = true);
+
+    try {
+      final isValid = await _aiService.validateApiKey(key);
+      if (!mounted) return;
+
+      if (isValid) {
+        await _aiService.saveApiKey(key);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Klucz API zapisany pomyślnie')),
+          );
+        }
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Nieprawidłowy klucz API. Sprawdź i spróbuj ponownie.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Błąd sieci. Sprawdź połączenie i spróbuj ponownie.'),
+            backgroundColor: Colors.orange,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isValidating = false);
     }
   }
 
@@ -90,13 +128,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(
-                      onPressed: _saveApiKey,
+                      onPressed: _isValidating ? null : _saveApiKey,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFFAB47BC),
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(vertical: 12),
                       ),
-                      child: const Text('Zapisz Klucz API'),
+                      child: _isValidating
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Text('Zapisz Klucz API'),
                     ),
                   ),
                 ],

@@ -15,11 +15,12 @@ class MainScreen extends StatefulWidget {
 class _MainScreenState extends State<MainScreen> {
   int _selectedIndex = 0;
 
-  final List<Widget> _screens = [
-    const DiaryScreen(),
-    const MemoriesScreen(),
-    const TasksScreen(),
-    const ExportScreen(),
+  // #7 — keep screens alive with IndexedStack so scroll position / state is preserved
+  static const List<Widget> _screens = [
+    DiaryScreen(),
+    MemoriesScreen(),
+    TasksScreen(),
+    ExportScreen(),
   ];
 
   void _onItemTapped(int index) {
@@ -44,18 +45,22 @@ class _MainScreenState extends State<MainScreen> {
         ),
         foregroundColor: Colors.white,
         actions: [
-            IconButton(
-              icon: const Icon(Icons.settings),
-              onPressed: () {
-                 Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (context) => const SettingsScreen()),
-                );
-              },
-            ),
+          IconButton(
+            icon: const Icon(Icons.settings),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const SettingsScreen()),
+              );
+            },
+          ),
         ],
       ),
-      body: _screens[_selectedIndex],
+      // #7 — IndexedStack keeps all tab widgets alive; no rebuild / scroll-reset on tab switch
+      body: IndexedStack(
+        index: _selectedIndex,
+        children: _screens,
+      ),
       bottomNavigationBar: BottomNavigationBar(
         type: BottomNavigationBarType.fixed,
         currentIndex: _selectedIndex,

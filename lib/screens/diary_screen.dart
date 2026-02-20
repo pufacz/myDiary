@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
@@ -92,6 +93,7 @@ class DiaryEntryCard extends StatelessWidget {
       elevation: 2,
       margin: const EdgeInsets.only(bottom: 16),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () {
           Navigator.push(
@@ -102,77 +104,109 @@ class DiaryEntryCard extends StatelessWidget {
           );
         },
         borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (note.coverImagePath != null)
+              Image.file(
+                File(note.coverImagePath!),
+                height: 120,
+                width: double.infinity,
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, _) => const SizedBox.shrink(),
+              ),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Text(
-                      note.title,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  IconButton(
-                    icon: Icon(Icons.delete_outline, color: Colors.red[300], size: 20),
-                    onPressed: () {
-                      showDialog(
-                        context: context,
-                        builder: (ctx) => AlertDialog(
-                          title: const Text('Usuń wpis'),
-                          content: const Text('Czy na pewno chcesz usunąć ten wpis?'),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.pop(ctx),
-                              child: const Text('Anuluj'),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                note.title,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
-                            TextButton(
-                              onPressed: () {
-                                Provider.of<DiaryProvider>(context, listen: false)
-                                    .deleteNote(note.id!);
-                                Navigator.pop(ctx);
-                              },
-                              child: const Text('Usuń', style: TextStyle(color: Colors.red)),
-                            ),
+                            if (note.images.length > 1) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFAB47BC),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  '${note.images.length}',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ],
                         ),
-                      );
-                    },
+                      ),
+                      IconButton(
+                        icon: Icon(Icons.delete_outline,
+                            color: Colors.red[300], size: 20),
+                        onPressed: () {
+                          showDialog(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              title: const Text('Usuń wpis'),
+                              content: const Text(
+                                  'Czy na pewno chcesz usunąć ten wpis?'),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(ctx),
+                                  child: const Text('Anuluj'),
+                                ),
+                                TextButton(
+                                  onPressed: () {
+                                    Provider.of<DiaryProvider>(context,
+                                            listen: false)
+                                        .deleteNote(note.id!);
+                                    Navigator.pop(ctx);
+                                  },
+                                  child: const Text('Usuń',
+                                      style: TextStyle(color: Colors.red)),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    DateFormat('yyyy-MM-dd').format(note.date),
+                    style: TextStyle(color: Colors.grey[600], fontSize: 12),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    note.content,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: Colors.grey[800]),
                   ),
                 ],
               ),
-              const SizedBox(height: 4),
-              Text(
-                DateFormat('yyyy-MM-dd').format(note.date),
-                style: TextStyle(color: Colors.grey[600], fontSize: 12),
-              ),
-              const SizedBox(height: 8),
-              if (note.imagePath != null) ...[
-                const Row(
-                   children: [
-                     Icon(Icons.image, size: 16, color: Colors.grey),
-                     SizedBox(width: 4),
-                     Text('Załączono zdjęcie', style: TextStyle(fontSize: 12, color: Colors.grey)),
-                   ],
-                ),
-                const SizedBox(height: 4),
-              ],
-              Text(
-                note.content,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: Colors.grey[800]),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

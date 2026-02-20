@@ -14,18 +14,44 @@ class TaskProvider with ChangeNotifier {
     notifyListeners();
   }
 
+  // #5 — mutate in-memory list directly; no full DB reload
   Future<void> addTask(Task task) async {
-    await _db.insertTask(task.toMap());
-    await loadTasks();
+    final id = await _db.insertTask(task.toMap());
+    task.id = id;
+    _insertSorted(task);
+    notifyListeners();
   }
 
   Future<void> updateTask(Task task) async {
     await _db.updateTask(task.toMap());
-    await loadTasks();
+    final index = _tasks.indexWhere((t) => t.id == task.id);
+    if (index != -1) {
+      _tasks[index] = task;
+      // Re-sort in case the date changed
+      _tasks.sort((a, b) => a.date.compareTo(b.date));
+    }
+    notifyListeners();
   }
 
   Future<void> deleteTask(int id) async {
     await _db.deleteTask(id);
-    await loadTasks();
+    _tasks.removeWhere((t) => t.id == id);
+    notifyListeners();
+  }
+
+  Future<void> clearAll() async {
+    await _db.deleteAllTasks();
+    _tasks = [];
+    notifyListeners();
+  }
+
+  // Insert into the date-ASC sorted list without a full sort pass
+  void _insertSorted(Task task) {
+    final insertIndex = _tasks.indexWhere((t) => t.date.isAfter(task.date));
+    if (insertIndex == -1) {
+      _tasks.add(task);
+    } else {
+      _tasks.insert(insertIndex, task);
+    }
   }
 }

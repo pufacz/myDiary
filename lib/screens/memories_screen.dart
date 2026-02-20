@@ -1,8 +1,10 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import '../providers/diary_provider.dart';
 import '../models/note.dart';
+import 'add_edit_note_screen.dart';
 
 class MemoriesScreen extends StatelessWidget {
   const MemoriesScreen({super.key});
@@ -50,18 +52,9 @@ class MemoriesScreen extends StatelessWidget {
       ),
       body: Consumer<DiaryProvider>(
         builder: (context, provider, child) {
-          final now = DateTime.now();
-          final notes = provider.notes;
-
-          // Same day in history (ignore year)
-          final sameDayNotes = notes.where((note) {
-            return note.date.day == now.day && note.date.month == now.month && note.date.year != now.year;
-          }).toList();
-
-          // Same month in history (ignore year of same month this year)
-           final sameMonthNotes = notes.where((note) {
-            return note.date.month == now.month && note.date.year != now.year;
-          }).toList();
+          // #6 — filtering logic lives in the provider
+          final sameDayNotes = provider.memoriesThisDay;
+          final sameMonthNotes = provider.memoriesThisMonth;
           
           if (sameDayNotes.isEmpty && sameMonthNotes.isEmpty) {
              return const Center(child: Text('Brak wspomnień z tego okresu w przeszłości.'));
@@ -127,8 +120,10 @@ class MemoryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cover = note.coverImagePath;
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(12),
@@ -136,14 +131,53 @@ class MemoryCard extends StatelessWidget {
           left: BorderSide(color: color, width: 4),
         ),
       ),
-      child: ListTile(
-        title: Text(
-          note.title,
-          style: const TextStyle(fontWeight: FontWeight.bold),
+      child: InkWell(
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => AddEditNoteScreen(note: note),
+          ),
         ),
-        subtitle: Text(DateFormat('yyyy-MM-dd').format(note.date)),
-        trailing: note.imagePath != null ? const Icon(Icons.image, size: 16) : null,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+          if (cover != null)
+            Image.file(
+              File(cover),
+              height: 120,
+              width: double.infinity,
+              fit: BoxFit.cover,
+              errorBuilder: (context, error, _) => const SizedBox.shrink(),
+            ),
+          ListTile(
+            title: Text(
+              note.title,
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            subtitle: Text(DateFormat('yyyy-MM-dd').format(note.date)),
+            trailing: note.images.length > 1
+                ? Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: color,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      '${note.images.length}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  )
+                : null,
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          ),
+        ],
+        ),
       ),
     );
   }

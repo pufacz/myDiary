@@ -1,9 +1,12 @@
+import 'note_image.dart';
+
 class Note {
   int? id;
   String title;
   String content;
   DateTime date;
   String? imagePath;
+  List<NoteImage> images;
 
   Note({
     this.id,
@@ -11,7 +14,22 @@ class Note {
     required this.content,
     required this.date,
     this.imagePath,
-  });
+    List<NoteImage>? images,
+  }) : images = images ?? [];
+
+  /// Returns the path of the cover (default) image.
+  /// Falls back to [imagePath] for legacy/re-imported notes.
+  String? get coverImagePath {
+    if (images.isNotEmpty) {
+      return images
+          .firstWhere(
+            (img) => img.isDefault,
+            orElse: () => images.first,
+          )
+          .imagePath;
+    }
+    return imagePath;
+  }
 
   Map<String, dynamic> toMap() {
     return {
