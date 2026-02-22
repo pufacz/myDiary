@@ -9,6 +9,7 @@ import 'package:file_picker/file_picker.dart';
 
 import '../providers/diary_provider.dart';
 import '../providers/task_provider.dart';
+import '../providers/settings_provider.dart';
 import '../models/note.dart';
 import '../models/task.dart';
 
@@ -19,7 +20,6 @@ class ExportScreen extends StatelessWidget {
 
   // ---------- safe parsers ----------
 
-  /// Returns null if required fields are missing or the date is malformed.
   Note? _noteFromMap(Map<String, dynamic> map) {
     final title = map['title'] as String?;
     final content = map['content'] as String?;
@@ -39,7 +39,6 @@ class ExportScreen extends StatelessWidget {
     }
   }
 
-  /// Returns null if required fields are missing or the date is malformed.
   Task? _taskFromMap(Map<String, dynamic> map) {
     final title = map['title'] as String?;
     final dateStr = map['date'] as String?;
@@ -61,28 +60,25 @@ class ExportScreen extends StatelessWidget {
 
   // ---------- import mode dialog ----------
 
-  Future<_ImportMode?> _showImportModeDialog(BuildContext context) {
+  Future<_ImportMode?> _showImportModeDialog(
+      BuildContext context, AppStrings s) {
     return showDialog<_ImportMode>(
       context: context,
       builder: (_) => AlertDialog(
-        title: const Text('Import danych'),
-        content: const Text(
-          'Jak chcesz zaimportować dane?\n\n'
-          '• Zastąp — usuwa istniejące dane i importuje kopię\n'
-          '• Scal — dodaje dane z kopii do istniejących',
-        ),
+        title: Text(s.importDialogTitle),
+        content: Text(s.importDialogContent),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Anuluj'),
+            child: Text(s.cancel),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, _ImportMode.merge),
-            child: const Text('Scal'),
+            child: Text(s.importMerge),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, _ImportMode.replace),
-            child: const Text('Zastąp'),
+            child: Text(s.importReplace),
           ),
         ],
       ),
@@ -99,7 +95,6 @@ class ExportScreen extends StatelessWidget {
     }
   }
 
-  // #12 — ICS export: tasks become VEVENT calendar entries
   String _buildIcsContent(List<Task> tasks) {
     final fmt = DateFormat('yyyyMMdd');
     final sb = StringBuffer()
@@ -108,14 +103,16 @@ class ExportScreen extends StatelessWidget {
       ..writeln('PRODID:-//MemoryDiary//EN')
       ..writeln('CALSCALE:GREGORIAN');
     for (final task in tasks) {
-      final safeTitle = task.title.replaceAll(',', '\\,').replaceAll('\n', '\\n');
+      final safeTitle =
+          task.title.replaceAll(',', '\\,').replaceAll('\n', '\\n');
       sb
         ..writeln('BEGIN:VEVENT')
         ..writeln('SUMMARY:$safeTitle')
         ..writeln('DTSTART;VALUE=DATE:${fmt.format(task.date)}')
         ..writeln('DTEND;VALUE=DATE:${fmt.format(task.date)}')
         ..writeln('DESCRIPTION:Priorytet: ${task.priority}')
-        ..writeln('STATUS:${task.isCompleted ? 'COMPLETED' : 'NEEDS-ACTION'}')
+        ..writeln(
+            'STATUS:${task.isCompleted ? 'COMPLETED' : 'NEEDS-ACTION'}')
         ..writeln('END:VEVENT');
     }
     sb.writeln('END:VCALENDAR');
@@ -123,29 +120,35 @@ class ExportScreen extends StatelessWidget {
   }
 
   Future<void> _exportICS(BuildContext context) async {
+    final s = context.read<SettingsProvider>().strings;
     try {
-      final taskProvider = Provider.of<TaskProvider>(context, listen: false);
+      final taskProvider =
+          Provider.of<TaskProvider>(context, listen: false);
       if (taskProvider.tasks.isEmpty) {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Brak zadań do eksportu.')),
+            SnackBar(content: Text(s.noTasksToExport)),
           );
         }
         return;
       }
       final icsContent = _buildIcsContent(taskProvider.tasks);
       final directory = await getApplicationDocumentsDirectory();
-      final file = File('${directory.path}/memory_diary_tasks.ics');
+      final file =
+          File('${directory.path}/memory_diary_tasks.ics');
       await file.writeAsString(icsContent);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Zapisano ICS w: ${file.path}')),
+          SnackBar(
+              content:
+                  Text('${s.icsSavedPrefix}${file.path}')),
         );
       }
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Błąd eksportu ICS: $e')),
+          SnackBar(
+              content: Text('${s.errorICSPrefix}$e')),
         );
       }
     }
@@ -160,9 +163,12 @@ class ExportScreen extends StatelessWidget {
   }
 
   Future<void> _exportJSON(BuildContext context) async {
+    final s = context.read<SettingsProvider>().strings;
     try {
-      final diaryProvider = Provider.of<DiaryProvider>(context, listen: false);
-      final taskProvider = Provider.of<TaskProvider>(context, listen: false);
+      final diaryProvider =
+          Provider.of<DiaryProvider>(context, listen: false);
+      final taskProvider =
+          Provider.of<TaskProvider>(context, listen: false);
 
       final Map<String, dynamic> data = {
         'notes': diaryProvider.notes.map((n) => n.toMap()).toList(),
@@ -171,100 +177,117 @@ class ExportScreen extends StatelessWidget {
 
       final jsonString = jsonEncode(data);
       final directory = await getApplicationDocumentsDirectory();
-      final file = File('${directory.path}/memory_diary_backup.json');
+      final file =
+          File('${directory.path}/memory_diary_backup.json');
       await file.writeAsString(jsonString);
 
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Zapisano kopię w: ${file.path}')),
+          SnackBar(
+              content:
+                  Text('${s.importSavedPrefix}${file.path}')),
         );
       }
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Błąd eksportu JSON: $e')),
+          SnackBar(
+              content: Text('${s.errorJSONPrefix}$e')),
         );
       }
     }
   }
 
   Future<void> _exportCSV(BuildContext context) async {
+    final s = context.read<SettingsProvider>().strings;
     try {
-      final diaryProvider = Provider.of<DiaryProvider>(context, listen: false);
-      final taskProvider = Provider.of<TaskProvider>(context, listen: false);
+      final diaryProvider =
+          Provider.of<DiaryProvider>(context, listen: false);
+      final taskProvider =
+          Provider.of<TaskProvider>(context, listen: false);
 
-      // Pick directory
-      String? selectedDirectory = await FilePicker.platform.getDirectoryPath();
+      String? selectedDirectory =
+          await FilePicker.platform.getDirectoryPath();
+      if (selectedDirectory == null) return;
 
-      if (selectedDirectory == null) {
-        // User canceled
-        return;
-      }
-
-      // Check/Request storage permission if needed (mostly for older Android or specific scopes)
-      // For managed storage, getDirectoryPath might just return a usable path or URI.
-      // If path is not writable, we'll catch exception.
-      
-      // Export Notes
       List<List<dynamic>> notesRows = [];
       notesRows.add(['id', 'title', 'content', 'date', 'imagePath']);
       for (var note in diaryProvider.notes) {
-        notesRows.add([note.id, note.title, note.content, note.date.toIso8601String(), note.imagePath]);
+        notesRows.add([
+          note.id,
+          note.title,
+          note.content,
+          note.date.toIso8601String(),
+          note.imagePath
+        ]);
       }
-      String notesCsv = const ListToCsvConverter().convert(notesRows);
-      final notesFile = File('$selectedDirectory/notes.csv');
+      String notesCsv =
+          const ListToCsvConverter().convert(notesRows);
+      final notesFile =
+          File('$selectedDirectory/notes.csv');
       await notesFile.writeAsString(notesCsv);
 
-      // Export Tasks
       List<List<dynamic>> tasksRows = [];
-      tasksRows.add(['id', 'title', 'date', 'isCompleted', 'priority']);
+      tasksRows.add(
+          ['id', 'title', 'date', 'isCompleted', 'priority']);
       for (var task in taskProvider.tasks) {
-        tasksRows.add([task.id, task.title, task.date.toIso8601String(), task.isCompleted ? 1 : 0, task.priority]);
+        tasksRows.add([
+          task.id,
+          task.title,
+          task.date.toIso8601String(),
+          task.isCompleted ? 1 : 0,
+          task.priority
+        ]);
       }
-      String tasksCsv = const ListToCsvConverter().convert(tasksRows);
-      final tasksFile = File('$selectedDirectory/tasks.csv');
+      String tasksCsv =
+          const ListToCsvConverter().convert(tasksRows);
+      final tasksFile =
+          File('$selectedDirectory/tasks.csv');
       await tasksFile.writeAsString(tasksCsv);
 
-       if (context.mounted) {
+      if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Zapisano CSV w: $selectedDirectory')),
+          SnackBar(
+              content: Text(
+                  '${s.csvSavedPrefix}$selectedDirectory')),
         );
       }
-
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Błąd eksportu CSV: $e')),
+          SnackBar(
+              content: Text('${s.errorCSVPrefix}$e')),
         );
       }
     }
   }
 
   Future<void> _importJSON(BuildContext context) async {
+    final s = context.read<SettingsProvider>().strings;
     try {
       final directory = await getApplicationDocumentsDirectory();
-      final file = File('${directory.path}/memory_diary_backup.json');
+      final file =
+          File('${directory.path}/memory_diary_backup.json');
 
       if (!await file.exists()) {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Brak pliku kopii zapasowej (memory_diary_backup.json)')),
+            SnackBar(content: Text(s.noBackupFile)),
           );
         }
         return;
       }
 
-      // Ask the user how to handle existing data before touching anything.
       if (!context.mounted) return;
-      final mode = await _showImportModeDialog(context);
-      if (mode == null) return; // user cancelled
+      final mode = await _showImportModeDialog(context, s);
+      if (mode == null) return;
 
       final jsonString = await file.readAsString();
       final dynamic decoded = jsonDecode(jsonString);
       if (decoded is! Map<String, dynamic>) {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Nieprawidłowy format pliku JSON')),
+            SnackBar(content: Text(s.invalidJSON)),
           );
         }
         return;
@@ -272,8 +295,10 @@ class ExportScreen extends StatelessWidget {
       final data = decoded;
 
       if (!context.mounted) return;
-      final diaryProvider = Provider.of<DiaryProvider>(context, listen: false);
-      final taskProvider = Provider.of<TaskProvider>(context, listen: false);
+      final diaryProvider =
+          Provider.of<DiaryProvider>(context, listen: false);
+      final taskProvider =
+          Provider.of<TaskProvider>(context, listen: false);
 
       if (mode == _ImportMode.replace) {
         await diaryProvider.clearAll();
@@ -287,9 +312,15 @@ class ExportScreen extends StatelessWidget {
       final rawNotes = data['notes'];
       if (rawNotes is List) {
         for (final item in rawNotes) {
-          if (item is! Map<String, dynamic>) { skipped++; continue; }
+          if (item is! Map<String, dynamic>) {
+            skipped++;
+            continue;
+          }
           final note = _noteFromMap(item);
-          if (note == null) { skipped++; continue; }
+          if (note == null) {
+            skipped++;
+            continue;
+          }
           await diaryProvider.addNote(note);
           notesAdded++;
         }
@@ -298,32 +329,45 @@ class ExportScreen extends StatelessWidget {
       final rawTasks = data['tasks'];
       if (rawTasks is List) {
         for (final item in rawTasks) {
-          if (item is! Map<String, dynamic>) { skipped++; continue; }
+          if (item is! Map<String, dynamic>) {
+            skipped++;
+            continue;
+          }
           final task = _taskFromMap(item);
-          if (task == null) { skipped++; continue; }
+          if (task == null) {
+            skipped++;
+            continue;
+          }
           await taskProvider.addTask(task);
           tasksAdded++;
         }
       }
 
       if (context.mounted) {
-        final summary = 'Zaimportowano: $notesAdded wpisów, $tasksAdded zadań'
-            '${skipped > 0 ? ' (pominięto $skipped nieprawidłowych)' : ''}';
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(summary)));
+        final sNow =
+            context.read<SettingsProvider>().strings;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(sNow.buildImportSummary(
+                notesAdded, tasksAdded, skipped))));
       }
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Błąd importu JSON: $e')),
+          SnackBar(
+              content: Text(
+                  '${context.read<SettingsProvider>().strings.errorJSONPrefix}$e')),
         );
       }
     }
   }
 
   Future<void> _importCSV(BuildContext context) async {
+    final s = context.read<SettingsProvider>().strings;
     try {
-      final diaryProvider = Provider.of<DiaryProvider>(context, listen: false);
-      final taskProvider = Provider.of<TaskProvider>(context, listen: false);
+      final diaryProvider =
+          Provider.of<DiaryProvider>(context, listen: false);
+      final taskProvider =
+          Provider.of<TaskProvider>(context, listen: false);
 
       FilePickerResult? result = await FilePicker.platform.pickFiles(
         allowMultiple: true,
@@ -331,10 +375,7 @@ class ExportScreen extends StatelessWidget {
         allowedExtensions: ['csv'],
       );
 
-      if (result == null) {
-        // User canceled
-        return;
-      }
+      if (result == null) return;
       bool importedAny = false;
 
       for (var file in result.files) {
@@ -342,9 +383,10 @@ class ExportScreen extends StatelessWidget {
         final File csvFile = File(file.path!);
         final String fileName = file.name.toLowerCase();
         final String csvString = await csvFile.readAsString();
-        List<List<dynamic>> rows = const CsvToListConverter().convert(csvString, eol: '\n');
+        List<List<dynamic>> rows =
+            const CsvToListConverter().convert(csvString, eol: '\n');
 
-        if (rows.length < 2) continue; // Header only or empty
+        if (rows.length < 2) continue;
 
         if (fileName.contains('notes')) {
           for (int i = 1; i < rows.length; i++) {
@@ -354,7 +396,9 @@ class ExportScreen extends StatelessWidget {
               'title': row[1].toString(),
               'content': row[2].toString(),
               'date': row[3].toString(),
-              'imagePath': row[4]?.toString() == 'null' ? null : row[4]?.toString(),
+              'imagePath': row[4]?.toString() == 'null'
+                  ? null
+                  : row[4]?.toString(),
             });
             if (note == null) continue;
             await diaryProvider.addNote(note);
@@ -367,7 +411,8 @@ class ExportScreen extends StatelessWidget {
             final task = _taskFromMap({
               'title': row[1].toString(),
               'date': row[2].toString(),
-              'isCompleted': row[3] == 1 || row[3].toString() == '1',
+              'isCompleted':
+                  row[3] == 1 || row[3].toString() == '1',
               'priority': row[4].toString(),
             });
             if (task == null) continue;
@@ -379,20 +424,19 @@ class ExportScreen extends StatelessWidget {
 
       if (context.mounted) {
         if (importedAny) {
-           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Pomyślnie zaimportowano wybrane pliki CSV!')),
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(s.csvImported)),
           );
         } else {
-           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Nie rozpoznano plików (nazwa musi zawierać "notes" lub "tasks")')),
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(s.csvNotRecognized)),
           );
         }
       }
-
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Błąd importu CSV: $e')),
+          SnackBar(content: Text('${s.errorCSVPrefix}$e')),
         );
       }
     }
@@ -400,53 +444,19 @@ class ExportScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final settings = context.watch<SettingsProvider>();
+    final s = settings.strings;
+    final gradient = settings.gradientColors;
+
     return Scaffold(
-      appBar: PreferredSize(
-        preferredSize: const Size.fromHeight(kToolbarHeight + 60),
-        child: Container(
-          padding: const EdgeInsets.only(top: 24, left: 16, right: 16, bottom: 16),
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [Color(0xFF9C27B0), Color(0xFFE91E63)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
-          child: SafeArea(
-            bottom: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: const [
-                Text(
-                  'Memory Diary & Planner',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                SizedBox(height: 4),
-                Text(
-                  'Przechowuj wspomnienia, planuj przyszłość',
-                  style: TextStyle(
-                    color: Colors.white70,
-                    fontSize: 14,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFFAB47BC), Color(0xFFF48FB1)],
+              gradient: LinearGradient(
+                colors: gradient,
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
@@ -454,21 +464,19 @@ class ExportScreen extends StatelessWidget {
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: const [
+              children: [
                 Text(
-                  'Eksportuj Twoje Dane',
-                  style: TextStyle(
+                  s.exportSectionTitle,
+                  style: const TextStyle(
                     color: Colors.white,
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                SizedBox(height: 8),
+                const SizedBox(height: 8),
                 Text(
-                  'Utwórz kopię zapasową lub podziel się swoimi wspomnieniami',
-                  style: TextStyle(
-                    color: Colors.white70,
-                  ),
+                  s.exportSectionSubtitle,
+                  style: const TextStyle(color: Colors.white70),
                 ),
               ],
             ),
@@ -476,36 +484,36 @@ class ExportScreen extends StatelessWidget {
           const SizedBox(height: 16),
           _ExportOption(
             icon: Icons.download_outlined,
-            title: 'Eksportuj do JSON',
-            subtitle: 'Zapisz kopię w pamięci urządzenia',
+            title: s.exportJSON,
+            subtitle: s.exportJSONSub,
             color: Colors.blue,
             onTap: () => _exportByType(context, 'JSON'),
           ),
           _ExportOption(
             icon: Icons.upload_outlined,
-            title: 'Importuj z JSON',
-            subtitle: 'Przywróć kopię zapasową',
+            title: s.importJSON,
+            subtitle: s.importJSONSub,
             color: Colors.orange,
             onTap: () => _importByType(context, 'JSON'),
           ),
           _ExportOption(
             icon: Icons.table_chart_outlined,
-            title: 'Eksportuj do CSV',
-            subtitle: 'Otwórz w Excelu (notes.csv, tasks.csv)',
+            title: s.exportCSV,
+            subtitle: s.exportCSVSub,
             color: Colors.green,
             onTap: () => _exportByType(context, 'CSV'),
           ),
           _ExportOption(
             icon: Icons.upload_file_outlined,
-            title: 'Importuj z CSV',
-            subtitle: 'Przywróć z plików CSV',
+            title: s.importCSV,
+            subtitle: s.importCSVSub,
             color: Colors.teal,
             onTap: () => _importByType(context, 'CSV'),
           ),
           _ExportOption(
             icon: Icons.calendar_month_outlined,
-            title: 'Eksportuj do ICS',
-            subtitle: 'Zaimportuj zadania do kalendarza',
+            title: s.exportICS,
+            subtitle: s.exportICSSub,
             color: Colors.purple,
             onTap: () => _exportByType(context, 'ICS'),
           ),
@@ -523,7 +531,7 @@ class ExportScreen extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Pliki będą zapisane w folderze aplikacji.',
+                    s.exportFooter,
                     style: TextStyle(
                       color: Colors.grey[800],
                       fontSize: 12,
@@ -558,15 +566,15 @@ class _ExportOption extends StatelessWidget {
   Widget build(BuildContext context) {
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      shape:
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: ListTile(
         leading: Icon(icon, color: color, size: 28),
-        title: Text(
-          title,
-          style: const TextStyle(fontWeight: FontWeight.bold),
-        ),
+        title: Text(title,
+            style: const TextStyle(fontWeight: FontWeight.bold)),
         subtitle: Text(subtitle),
-        trailing: const Icon(Icons.arrow_right_alt, color: Colors.grey),
+        trailing:
+            const Icon(Icons.arrow_right_alt, color: Colors.grey),
         onTap: onTap,
       ),
     );

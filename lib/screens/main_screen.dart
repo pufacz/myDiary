@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../providers/settings_provider.dart';
 import 'diary_screen.dart';
 import 'memories_screen.dart';
 import 'tasks_screen.dart';
@@ -15,29 +17,36 @@ class MainScreen extends StatefulWidget {
 class _MainScreenState extends State<MainScreen> {
   int _selectedIndex = 0;
 
-  // #7 — keep screens alive with IndexedStack so scroll position / state is preserved
-  static const List<Widget> _screens = [
-    DiaryScreen(),
-    MemoriesScreen(),
-    TasksScreen(),
-    ExportScreen(),
-  ];
+  late final List<Widget> _screens;
+
+  @override
+  void initState() {
+    super.initState();
+    _screens = [
+      DiaryScreen(onNavigateToTasks: () => _onItemTapped(2)),
+      const MemoriesScreen(),
+      const TasksScreen(),
+      const ExportScreen(),
+    ];
+  }
 
   void _onItemTapped(int index) {
-    setState(() {
-      _selectedIndex = index;
-    });
+    setState(() => _selectedIndex = index);
   }
 
   @override
   Widget build(BuildContext context) {
+    final settings = context.watch<SettingsProvider>();
+    final s = settings.strings;
+    final gradient = settings.gradientColors;
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Memory Diary'),
+        title: Text(s.appTitle),
         flexibleSpace: Container(
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             gradient: LinearGradient(
-              colors: [Color(0xFF9C27B0), Color(0xFFE91E63)],
+              colors: gradient,
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
@@ -50,13 +59,13 @@ class _MainScreenState extends State<MainScreen> {
             onPressed: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (context) => const SettingsScreen()),
+                MaterialPageRoute(
+                    builder: (context) => const SettingsScreen()),
               );
             },
           ),
         ],
       ),
-      // #7 — IndexedStack keeps all tab widgets alive; no rebuild / scroll-reset on tab switch
       body: IndexedStack(
         index: _selectedIndex,
         children: _screens,
@@ -65,28 +74,28 @@ class _MainScreenState extends State<MainScreen> {
         type: BottomNavigationBarType.fixed,
         currentIndex: _selectedIndex,
         onTap: _onItemTapped,
-        selectedItemColor: Colors.deepPurple,
+        selectedItemColor: settings.primaryColor,
         unselectedItemColor: Colors.grey[600],
         showUnselectedLabels: true,
-        items: const [
+        items: [
           BottomNavigationBarItem(
-            icon: Icon(Icons.book_outlined),
-            activeIcon: Icon(Icons.book),
-            label: 'Pamiętnik',
+            icon: const Icon(Icons.book_outlined),
+            activeIcon: const Icon(Icons.book),
+            label: s.tabDiary,
           ),
           BottomNavigationBarItem(
-            icon: Icon(Icons.history),
-            label: 'Wspomnienia',
+            icon: const Icon(Icons.history),
+            label: s.tabMemories,
           ),
           BottomNavigationBarItem(
-            icon: Icon(Icons.check_circle_outline),
-            activeIcon: Icon(Icons.check_circle),
-            label: 'Zadania',
+            icon: const Icon(Icons.check_circle_outline),
+            activeIcon: const Icon(Icons.check_circle),
+            label: s.tabTasks,
           ),
           BottomNavigationBarItem(
-            icon: Icon(Icons.download_outlined),
-            activeIcon: Icon(Icons.download),
-            label: 'Eksport',
+            icon: const Icon(Icons.download_outlined),
+            activeIcon: const Icon(Icons.download),
+            label: s.tabExport,
           ),
         ],
       ),

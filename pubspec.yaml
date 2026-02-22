@@ -46,6 +46,7 @@ dependencies:
   google_generative_ai: ^0.4.7
   native_exif: ^0.6.2
   flutter_secure_storage: ^10.0.0
+  shared_preferences: ^2.3.0
 
 dev_dependencies:
   flutter_test:

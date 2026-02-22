@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../providers/settings_provider.dart';
 import '../services/ai_service.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -14,7 +15,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _isLoading = true;
   bool _isValidating = false;
 
-  // #8 — resolved from the shared Provider, not created fresh here
   late final AIService _aiService;
 
   @override
@@ -26,18 +26,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _loadApiKey() async {
     final apiKey = await _aiService.getApiKey();
-    if (apiKey != null) {
-      _apiKeyController.text = apiKey;
-    }
+    if (apiKey != null) _apiKeyController.text = apiKey;
     if (mounted) setState(() => _isLoading = false);
   }
 
   Future<void> _saveApiKey() async {
+    final s = context.read<SettingsProvider>().strings;
     final key = _apiKeyController.text.trim();
     if (key.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Wprowadź klucz API')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(s.enterAPIKeyMsg)));
       return;
     }
 
@@ -51,13 +49,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
         await _aiService.saveApiKey(key);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Klucz API zapisany pomyślnie')),
+            SnackBar(
+                content: Text(
+                    context.read<SettingsProvider>().strings.apiKeySavedMsg)),
           );
         }
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Nieprawidłowy klucz API. Sprawdź i spróbuj ponownie.'),
+          SnackBar(
+            content: Text(
+                context.read<SettingsProvider>().strings.apiKeyInvalidMsg),
             backgroundColor: Colors.red,
           ),
         );
@@ -65,8 +66,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Błąd sieci. Sprawdź połączenie i spróbuj ponownie.'),
+          SnackBar(
+            content: Text(
+                context.read<SettingsProvider>().strings.networkErrorMsg),
             backgroundColor: Colors.orange,
           ),
         );
@@ -84,13 +86,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final settings = context.watch<SettingsProvider>();
+    final s = settings.strings;
+    final gradient = settings.gradientColors;
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Ustawienia'),
+        title: Text(s.settingsTitle),
         flexibleSpace: Container(
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             gradient: LinearGradient(
-              colors: [Color(0xFF9C27B0), Color(0xFFE91E63)],
+              colors: gradient,
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             ),
@@ -100,55 +106,339 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Konfiguracja AI',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+          : ListView(
+              padding: EdgeInsets.fromLTRB(
+                  16, 16, 16, 16 + MediaQuery.of(context).padding.bottom),
+              children: [
+                // ── Language ─────────────────────────────────────
+                _SectionHeader(title: s.settingsLanguageSection),
+                const SizedBox(height: 8),
+                _LanguagePicker(settings: settings),
+                const SizedBox(height: 24),
+
+                // ── Writing style ────────────────────────────────
+                _SectionHeader(title: s.settingsWritingStyleSection),
+                const SizedBox(height: 8),
+                _WritingStylePicker(settings: settings),
+                const SizedBox(height: 24),
+
+                // ── Color theme ──────────────────────────────────
+                _SectionHeader(title: s.settingsColorsSection),
+                const SizedBox(height: 8),
+                _ColorThemePicker(settings: settings),
+                const SizedBox(height: 24),
+
+                // ── AI Configuration ─────────────────────────────
+                _SectionHeader(title: s.settingsAISection),
+                const SizedBox(height: 8),
+                Text(
+                  s.settingsAPIKeyHint,
+                  style: const TextStyle(color: Colors.grey),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _apiKeyController,
+                  decoration: InputDecoration(
+                    labelText: 'Google Gemini API Key',
+                    border: const OutlineInputBorder(),
+                    prefixIcon: const Icon(Icons.key),
                   ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'Aby korzystać z funkcji AI, wprowadź swój klucz API Google Gemini.',
-                    style: TextStyle(color: Colors.grey),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _apiKeyController,
-                    decoration: const InputDecoration(
-                      labelText: 'Google Gemini API Key',
-                      border: OutlineInputBorder(),
-                      prefixIcon: Icon(Icons.key),
+                  obscureText: true,
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: _isValidating ? null : _saveApiKey,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: gradient[0],
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
                     ),
-                    obscureText: true,
+                    child: _isValidating
+                        ? const SizedBox(
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : Text(s.saveAPIKeyBtn),
                   ),
-                  const SizedBox(height: 16),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: _isValidating ? null : _saveApiKey,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFAB47BC),
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 12),
+                ),
+              ],
+            ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Language picker
+// ---------------------------------------------------------------------------
+
+class _LanguagePicker extends StatelessWidget {
+  final SettingsProvider settings;
+  const _LanguagePicker({required this.settings});
+
+  @override
+  Widget build(BuildContext context) {
+    final languages = [
+      (AppLanguage.polish, '🇵🇱', 'Polski'),
+      (AppLanguage.english, '🇬🇧', 'English'),
+      (AppLanguage.spanish, '🇪🇸', 'Español'),
+    ];
+
+    return Row(
+      children: languages.map((entry) {
+        final (lang, flag, name) = entry;
+        final isSelected = settings.language == lang;
+        return Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: _SelectableChip(
+              label: '$flag $name',
+              selected: isSelected,
+              color: settings.primaryColor,
+              onTap: () => settings.setLanguage(lang),
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Writing style picker
+// ---------------------------------------------------------------------------
+
+class _WritingStylePicker extends StatelessWidget {
+  final SettingsProvider settings;
+  const _WritingStylePicker({required this.settings});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = settings.strings;
+
+    return Column(
+      children: List.generate(
+        SettingsProvider.stylePrompts.length,
+        (i) {
+          final isSelected = settings.styleIndex == i;
+          final primaryColor = settings.primaryColor;
+
+          return GestureDetector(
+            onTap: () => settings.setStyle(i),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.symmetric(
+                  horizontal: 16, vertical: 12),
+              decoration: BoxDecoration(
+                color: isSelected
+                    ? primaryColor.withValues(alpha: 0.08)
+                    : Colors.grey[50],
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: isSelected
+                      ? primaryColor
+                      : Colors.grey.shade300,
+                  width: isSelected ? 2 : 1,
+                ),
+              ),
+              child: Row(
+                children: [
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: isSelected ? primaryColor : Colors.transparent,
+                      border: Border.all(
+                        color: isSelected
+                            ? primaryColor
+                            : Colors.grey.shade400,
+                        width: 2,
                       ),
-                      child: _isValidating
-                          ? const SizedBox(
-                              height: 20,
-                              width: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : const Text('Zapisz Klucz API'),
+                    ),
+                    child: isSelected
+                        ? const Icon(Icons.check,
+                            size: 14, color: Colors.white)
+                        : null,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          s.writingStyleNames[i],
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                            color: isSelected
+                                ? primaryColor
+                                : Colors.black87,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          s.writingStyleDescriptions[i],
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.grey[600],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
             ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Color theme picker
+// ---------------------------------------------------------------------------
+
+class _ColorThemePicker extends StatelessWidget {
+  final SettingsProvider settings;
+  const _ColorThemePicker({required this.settings});
+
+  @override
+  Widget build(BuildContext context) {
+    final names = settings.strings.colorThemeNames;
+
+    return Wrap(
+      spacing: 10,
+      runSpacing: 10,
+      children: List.generate(
+        SettingsProvider.colorThemes.length,
+        (i) {
+          final theme = SettingsProvider.colorThemes[i];
+          final isSelected = settings.themeIndex == i;
+          return GestureDetector(
+            onTap: () => settings.setTheme(i),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              padding: const EdgeInsets.symmetric(
+                  horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: theme.colors,
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(24),
+                border: isSelected
+                    ? Border.all(color: Colors.white, width: 3)
+                    : null,
+                boxShadow: isSelected
+                    ? [
+                        BoxShadow(
+                          color: theme.color1.withValues(alpha: 0.5),
+                          blurRadius: 8,
+                          offset: const Offset(0, 3),
+                        )
+                      ]
+                    : [],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (isSelected) ...[
+                    const Icon(Icons.check,
+                        color: Colors.white, size: 16),
+                    const SizedBox(width: 4),
+                  ],
+                  Text(
+                    names[i],
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+class _SectionHeader extends StatelessWidget {
+  final String title;
+  const _SectionHeader({required this.title});
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      title,
+      style: const TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.bold,
+        color: Colors.black87,
+      ),
+    );
+  }
+}
+
+class _SelectableChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _SelectableChip({
+    required this.label,
+    required this.selected,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding:
+            const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+        decoration: BoxDecoration(
+          color: selected ? color : Colors.grey[100],
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected ? color : Colors.grey.shade300,
+            width: selected ? 2 : 1,
+          ),
+        ),
+        child: Center(
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight:
+                  selected ? FontWeight.bold : FontWeight.normal,
+              color: selected ? Colors.white : Colors.black87,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
