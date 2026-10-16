@@ -1,53 +1,52 @@
+import 'ids.dart';
 import 'note_image.dart';
 
 class Note {
   int? id;
+
+  /// Stable identity that survives backup and restore.
+  String uuid;
   String title;
   String content;
   DateTime date;
-  String? imagePath;
   List<NoteImage> images;
 
   Note({
     this.id,
+    String? uuid,
     required this.title,
     required this.content,
     required this.date,
-    this.imagePath,
     List<NoteImage>? images,
-  }) : images = images ?? [];
+  })  : uuid = uuid ?? generateUuid(),
+        images = images ?? [];
 
-  /// Returns the path of the cover (default) image.
-  /// Falls back to [imagePath] for legacy/re-imported notes.
-  String? get coverImagePath {
-    if (images.isNotEmpty) {
-      return images
-          .firstWhere(
-            (img) => img.isDefault,
-            orElse: () => images.first,
-          )
-          .imagePath;
-    }
-    return imagePath;
+  /// The cover (default) image, or the first one if none is marked.
+  NoteImage? get coverImage {
+    if (images.isEmpty) return null;
+    return images.firstWhere(
+      (img) => img.isDefault,
+      orElse: () => images.first,
+    );
   }
 
   Map<String, dynamic> toMap() {
     return {
       'id': id,
+      'uuid': uuid,
       'title': title,
       'content': content,
       'date': date.toIso8601String(),
-      'imagePath': imagePath,
     };
   }
 
   factory Note.fromMap(Map<String, dynamic> map) {
     return Note(
       id: map['id'],
+      uuid: map['uuid'],
       title: map['title'],
       content: map['content'],
       date: DateTime.parse(map['date']),
-      imagePath: map['imagePath'],
     );
   }
 }

@@ -133,7 +133,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const SizedBox(height: 8),
                 Text(
                   s.settingsAPIKeyHint,
-                  style: const TextStyle(color: Colors.grey),
+                  style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -220,6 +221,7 @@ class _WritingStylePicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = settings.strings;
+    final colors = Theme.of(context).colorScheme;
 
     return Column(
       children: List.generate(
@@ -238,12 +240,12 @@ class _WritingStylePicker extends StatelessWidget {
               decoration: BoxDecoration(
                 color: isSelected
                     ? primaryColor.withValues(alpha: 0.08)
-                    : Colors.grey[50],
+                    : colors.surfaceContainerLow,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
                   color: isSelected
                       ? primaryColor
-                      : Colors.grey.shade300,
+                      : colors.outlineVariant,
                   width: isSelected ? 2 : 1,
                 ),
               ),
@@ -259,7 +261,7 @@ class _WritingStylePicker extends StatelessWidget {
                       border: Border.all(
                         color: isSelected
                             ? primaryColor
-                            : Colors.grey.shade400,
+                            : colors.outline,
                         width: 2,
                       ),
                     ),
@@ -280,7 +282,7 @@ class _WritingStylePicker extends StatelessWidget {
                             fontSize: 14,
                             color: isSelected
                                 ? primaryColor
-                                : Colors.black87,
+                                : colors.onSurface,
                           ),
                         ),
                         const SizedBox(height: 2),
@@ -288,7 +290,7 @@ class _WritingStylePicker extends StatelessWidget {
                           s.writingStyleDescriptions[i],
                           style: TextStyle(
                             fontSize: 12,
-                            color: Colors.grey[600],
+                            color: colors.onSurfaceVariant,
                           ),
                         ),
                       ],
@@ -391,7 +393,6 @@ class _SectionHeader extends StatelessWidget {
       style: const TextStyle(
         fontSize: 16,
         fontWeight: FontWeight.bold,
-        color: Colors.black87,
       ),
     );
   }
@@ -412,6 +413,7 @@ class _SelectableChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
@@ -419,10 +421,10 @@ class _SelectableChip extends StatelessWidget {
         padding:
             const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
         decoration: BoxDecoration(
-          color: selected ? color : Colors.grey[100],
+          color: selected ? color : colors.surfaceContainerLow,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: selected ? color : Colors.grey.shade300,
+            color: selected ? color : colors.outlineVariant,
             width: selected ? 2 : 1,
           ),
         ),
@@ -434,7 +436,7 @@ class _SelectableChip extends StatelessWidget {
               fontSize: 13,
               fontWeight:
                   selected ? FontWeight.bold : FontWeight.normal,
-              color: selected ? Colors.white : Colors.black87,
+              color: selected ? Colors.white : colors.onSurface,
             ),
           ),
         ),

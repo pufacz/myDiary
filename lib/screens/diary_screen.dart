@@ -1,35 +1,19 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
 import '../providers/diary_provider.dart';
 import '../providers/task_provider.dart';
 import '../providers/settings_provider.dart';
 import '../models/note.dart';
 import '../models/task.dart';
+import '../models/task_groups.dart';
 import 'add_edit_note_screen.dart';
+import 'note_view_screen.dart';
+import 'shared_widgets.dart';
 
 class DiaryScreen extends StatelessWidget {
   final VoidCallback onNavigateToTasks;
 
   const DiaryScreen({super.key, required this.onNavigateToTasks});
-
-  static List<Task> _upcomingHighPriorityTasks(List<Task> all) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final tomorrow = today.add(const Duration(days: 1));
-    return all.where((t) {
-      if (t.isCompleted || t.priority != 'Ważne') return false;
-      final d = DateTime(t.date.year, t.date.month, t.date.day);
-      return d == today || d == tomorrow;
-    }).toList()
-      ..sort((a, b) {
-        final da = DateTime(a.date.year, a.date.month, a.date.day);
-        final db = DateTime(b.date.year, b.date.month, b.date.day);
-        if (da != db) return da.compareTo(db);
-        return a.title.compareTo(b.title);
-      });
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +24,8 @@ class DiaryScreen extends StatelessWidget {
         children: [
           Consumer<TaskProvider>(
             builder: (context, taskProvider, _) {
-              final tasks = _upcomingHighPriorityTasks(taskProvider.tasks);
+              final tasks = TaskGroups.importantSoon(
+                  taskProvider.tasks, DateTime.now());
               if (tasks.isEmpty) return const SizedBox.shrink();
               return _UpcomingTasksBanner(
                 tasks: tasks,
@@ -91,61 +76,57 @@ class _UpcomingTasksBanner extends StatelessWidget {
 
   const _UpcomingTasksBanner({required this.tasks, required this.onTap});
 
-  static bool _isToday(Task task) {
-    final now = DateTime.now();
-    return task.date.year == now.year &&
-        task.date.month == now.month &&
-        task.date.day == now.day;
-  }
-
   @override
   Widget build(BuildContext context) {
     final s = context.watch<SettingsProvider>().strings;
+    final colors = Theme.of(context).colorScheme;
 
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-        decoration: BoxDecoration(
-          color: Colors.amber.shade50,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.amber.shade300),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      decoration: BoxDecoration(
+        color: colors.tertiaryContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkWell(
+            onTap: onTap,
+            child: Padding(
               padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
               child: Row(
                 children: [
                   Icon(Icons.push_pin_rounded,
-                      size: 15, color: Colors.amber[800]),
+                      size: 15, color: colors.onTertiaryContainer),
                   const SizedBox(width: 6),
                   Text(
                     s.importantTasks,
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 13,
-                      color: Colors.amber[900],
+                      color: colors.onTertiaryContainer,
                     ),
                   ),
                   const Spacer(),
                   Text(
                     s.goToTasks,
-                    style: TextStyle(fontSize: 11, color: Colors.amber[700]),
+                    style: TextStyle(
+                        fontSize: 11, color: colors.onTertiaryContainer),
                   ),
                   const SizedBox(width: 4),
                   Icon(Icons.arrow_forward_ios_rounded,
-                      size: 12, color: Colors.amber[700]),
+                      size: 12, color: colors.onTertiaryContainer),
                 ],
               ),
             ),
-            Divider(height: 1, color: Colors.amber.shade200),
-            ...tasks.map((task) =>
-                _TaskRow(task: task, isToday: _isToday(task))),
-            const SizedBox(height: 6),
-          ],
-        ),
+          ),
+          Divider(
+              height: 1,
+              color: colors.onTertiaryContainer.withValues(alpha: 0.2)),
+          ...tasks.map((task) => _TaskRow(task: task)),
+          const SizedBox(height: 4),
+        ],
       ),
     );
   }
@@ -153,51 +134,55 @@ class _UpcomingTasksBanner extends StatelessWidget {
 
 class _TaskRow extends StatelessWidget {
   final Task task;
-  final bool isToday;
 
-  const _TaskRow({required this.task, required this.isToday});
+  const _TaskRow({required this.task});
 
   @override
   Widget build(BuildContext context) {
     final s = context.watch<SettingsProvider>().strings;
+    final colors = Theme.of(context).colorScheme;
+    final now = DateTime.now();
+    final overdue = TaskGroups.isOverdue(task, now);
+    final today = DateUtils.isSameDay(task.date, now);
+
+    final (label, background, foreground) = overdue
+        ? (s.tasksOverdue, colors.error, colors.onError)
+        : today
+            ? (s.today, colors.primary, colors.onPrimary)
+            : (s.tomorrow, colors.secondaryContainer,
+                colors.onSecondaryContainer);
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+      padding: const EdgeInsets.only(left: 2, right: 14),
       child: Row(
         children: [
-          Icon(Icons.circle, size: 6, color: Colors.orange.shade600),
-          const SizedBox(width: 8),
+          Checkbox(
+            value: false,
+            visualDensity: VisualDensity.compact,
+            onChanged: (_) => completeTaskWithUndo(context, task),
+          ),
           Expanded(
             child: Text(
               task.title,
-              style: const TextStyle(fontSize: 13),
+              style: TextStyle(
+                  fontSize: 13, color: colors.onTertiaryContainer),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
           ),
           const SizedBox(width: 8),
           Container(
-            padding:
-                const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
             decoration: BoxDecoration(
-              color: isToday
-                  ? Colors.orange.shade100
-                  : Colors.blue.shade50,
+              color: background,
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: isToday
-                    ? Colors.orange.shade300
-                    : Colors.blue.shade200,
-              ),
             ),
             child: Text(
-              isToday ? s.today : s.tomorrow,
+              label,
               style: TextStyle(
                 fontSize: 10,
                 fontWeight: FontWeight.bold,
-                color: isToday
-                    ? Colors.orange.shade800
-                    : Colors.blue.shade700,
+                color: foreground,
               ),
             ),
           ),
@@ -218,7 +203,10 @@ class DiaryEntryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final s = context.watch<SettingsProvider>().strings;
+    final settings = context.watch<SettingsProvider>();
+    final s = settings.strings;
+    final colors = Theme.of(context).colorScheme;
+    final cover = note.coverImage;
 
     return Card(
       elevation: 2,
@@ -226,118 +214,74 @@ class DiaryEntryCard extends StatelessWidget {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => AddEditNoteScreen(note: note),
-            ),
-          );
-        },
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (context) => NoteViewScreen(note: note)),
+        ),
         borderRadius: BorderRadius.circular(12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (note.coverImagePath != null)
-              Image.file(
-                File(note.coverImagePath!),
-                height: 120,
-                width: double.infinity,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, _) =>
-                    const SizedBox.shrink(),
-              ),
+            if (cover != null)
+              NotePhoto(cover.imagePath,
+                  height: 120, width: double.infinity),
             Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Expanded(
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                note.title,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 16,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            if (note.images.length > 1) ...[
-                              const SizedBox(width: 6),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: context
-                                      .read<SettingsProvider>()
-                                      .gradientColors[0],
-                                  borderRadius:
-                                      BorderRadius.circular(10),
-                                ),
-                                child: Text(
-                                  '${note.images.length}',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ],
+                        child: Text(
+                          note.title,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
+                      if (note.images.length > 1) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: settings.gradientColors[0],
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            '${note.images.length}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
                       IconButton(
                         icon: Icon(Icons.delete_outline,
-                            color: Colors.red[300], size: 20),
-                        onPressed: () {
-                          showDialog(
-                            context: context,
-                            builder: (ctx) => AlertDialog(
-                              title: Text(s.deleteEntryTitle),
-                              content: Text(s.deleteEntryMessage),
-                              actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.pop(ctx),
-                                  child: Text(s.cancel),
-                                ),
-                                TextButton(
-                                  onPressed: () {
-                                    Provider.of<DiaryProvider>(context,
-                                            listen: false)
-                                        .deleteNote(note.id!);
-                                    Navigator.pop(ctx);
-                                  },
-                                  child: Text(s.delete,
-                                      style: const TextStyle(
-                                          color: Colors.red)),
-                                ),
-                              ],
-                            ),
-                          );
-                        },
+                            color: colors.error, size: 20),
+                        tooltip: s.delete,
+                        onPressed: () => deleteNoteWithUndo(context, note),
                       ),
                     ],
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    DateFormat('yyyy-MM-dd').format(note.date),
-                    style:
-                        TextStyle(color: Colors.grey[600], fontSize: 12),
+                    s.formatShortDate(note.date),
+                    style: TextStyle(
+                        color: colors.onSurfaceVariant, fontSize: 12),
                   ),
                   const SizedBox(height: 8),
                   Text(
                     note.content,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: Colors.grey[800]),
+                    style: TextStyle(color: colors.onSurfaceVariant),
                   ),
                 ],
               ),

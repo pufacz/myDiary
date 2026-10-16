@@ -1,11 +1,10 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
 import '../providers/diary_provider.dart';
 import '../providers/settings_provider.dart';
 import '../models/note.dart';
-import 'add_edit_note_screen.dart';
+import 'note_view_screen.dart';
+import 'shared_widgets.dart';
 
 class MemoriesScreen extends StatelessWidget {
   const MemoriesScreen({super.key});
@@ -61,14 +60,13 @@ class MemorySectionHeader extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 8.0),
       child: Row(
         children: [
-          Icon(icon, size: 20, color: Colors.deepPurple),
+          Icon(icon, size: 20, color: Theme.of(context).colorScheme.primary),
           const SizedBox(width: 8),
           Text(
             title,
             style: const TextStyle(
               fontWeight: FontWeight.bold,
               fontSize: 16,
-              color: Colors.black87,
             ),
           ),
         ],
@@ -89,7 +87,7 @@ class MemoryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cover = note.coverImagePath;
+    final cover = note.coverImage;
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       clipBehavior: Clip.antiAlias,
@@ -104,28 +102,23 @@ class MemoryCard extends StatelessWidget {
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (context) => AddEditNoteScreen(note: note),
+            builder: (context) => NoteViewScreen(note: note),
           ),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (cover != null)
-              Image.file(
-                File(cover),
-                height: 120,
-                width: double.infinity,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, _) =>
-                    const SizedBox.shrink(),
-              ),
+              NotePhoto(cover.imagePath,
+                  height: 120, width: double.infinity),
             ListTile(
               title: Text(
                 note.title,
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
               subtitle:
-                  Text(DateFormat('yyyy-MM-dd').format(note.date)),
+                  Text(context.watch<SettingsProvider>().strings
+                      .formatShortDate(note.date)),
               trailing: note.images.length > 1
                   ? Container(
                       padding: const EdgeInsets.symmetric(

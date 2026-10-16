@@ -1,83 +1,242 @@
-import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:csv/csv.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../providers/diary_provider.dart';
 import '../providers/task_provider.dart';
 import '../providers/settings_provider.dart';
-import '../models/note.dart';
-import '../models/task.dart';
+import '../services/ics_calendar.dart';
+import '../services/backup_service.dart';
 
-enum _ImportMode { replace, merge }
+enum _HandOff { save, share }
 
-class ExportScreen extends StatelessWidget {
+class ExportScreen extends StatefulWidget {
   const ExportScreen({super.key});
 
-  // ---------- safe parsers ----------
+  @override
+  State<ExportScreen> createState() => _ExportScreenState();
+}
 
-  Note? _noteFromMap(Map<String, dynamic> map) {
-    final title = map['title'] as String?;
-    final content = map['content'] as String?;
-    final dateStr = map['date'] as String?;
-    if (title == null || title.isEmpty) return null;
-    if (content == null) return null;
-    if (dateStr == null) return null;
+class _ExportScreenState extends State<ExportScreen> {
+  /// The save dialog needs the whole file in memory; above this size only the
+  /// share sheet is offered.
+  static const _maxSaveDialogBytes = 100 * 1024 * 1024;
+
+  final _backup = BackupService();
+  bool _busy = false;
+  File? _legacyBackup;
+
+  @override
+  void initState() {
+    super.initState();
+    _findLegacyBackup();
+  }
+
+  Future<void> _findLegacyBackup() async {
     try {
-      return Note(
-        title: title,
-        content: content,
-        date: DateTime.parse(dateStr),
-        imagePath: map['imagePath'] as String?,
-      );
-    } catch (_) {
-      return null;
+      final file = await _backup.findLegacyBackup();
+      if (mounted) setState(() => _legacyBackup = file);
+    } catch (e) {
+      debugPrint('Could not look for a legacy backup: $e');
     }
   }
 
-  Task? _taskFromMap(Map<String, dynamic> map) {
-    final title = map['title'] as String?;
-    final dateStr = map['date'] as String?;
-    final priority = map['priority'] as String?;
-    if (title == null || title.isEmpty) return null;
-    if (dateStr == null) return null;
-    if (priority == null || priority.isEmpty) return null;
-    try {
-      return Task(
-        title: title,
-        date: DateTime.parse(dateStr),
-        isCompleted: map['isCompleted'] == 1 || map['isCompleted'] == true,
-        priority: priority,
-      );
-    } catch (_) {
-      return null;
-    }
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
-  // ---------- import mode dialog ----------
+  // ---------- handing files to the user ----------
 
-  Future<_ImportMode?> _showImportModeDialog(
-      BuildContext context, AppStrings s) {
-    return showDialog<_ImportMode>(
+  /// Lets the user pick "Save to…" or the share sheet for [files].
+  /// Returns false if they backed out.
+  Future<bool> _handOff(List<File> files) async {
+    final s = context.read<SettingsProvider>().strings;
+
+    bool canSave = true;
+    for (final file in files) {
+      if (await file.length() > _maxSaveDialogBytes) canSave = false;
+    }
+    if (!mounted) return false;
+
+    final choice = await showModalBottomSheet<_HandOff>(
       context: context,
-      builder: (_) => AlertDialog(
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (canSave)
+              ListTile(
+                leading: const Icon(Icons.save_alt),
+                title: Text(s.saveTo),
+                onTap: () => Navigator.pop(ctx, _HandOff.save),
+              ),
+            ListTile(
+              leading: const Icon(Icons.share),
+              title: Text(s.share),
+              onTap: () => Navigator.pop(ctx, _HandOff.share),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (choice == null) return false;
+
+    if (choice == _HandOff.save) {
+      for (final file in files) {
+        final saved = await FilePicker.platform.saveFile(
+          fileName: p.basename(file.path),
+          bytes: await file.readAsBytes(),
+        );
+        if (saved == null) return false;
+      }
+      return true;
+    }
+
+    final result = await SharePlus.instance.share(
+      ShareParams(files: [for (final file in files) XFile(file.path)]),
+    );
+    return result.status != ShareResultStatus.dismissed;
+  }
+
+  Future<void> _deleteQuietly(Iterable<File> files) async {
+    for (final file in files) {
+      try {
+        await file.delete();
+      } on FileSystemException {
+        // Temp files; the system clears them eventually.
+      }
+    }
+  }
+
+  // ---------- backup ----------
+
+  Future<void> _createBackup() async {
+    final settings = context.read<SettingsProvider>();
+    final s = settings.strings;
+    setState(() => _busy = true);
+    try {
+      final backup = await _backup.createBackup();
+      try {
+        if (!mounted || !await _handOff([backup.file])) return;
+      } finally {
+        await _deleteQuietly([backup.file]);
+      }
+      await settings.markBackupDone();
+      _showMessage(backup.missingPhotos == 0
+          ? s.backupSaved
+          : '${s.backupSaved}. ${s.labelMissingPhotos}: ${backup.missingPhotos}');
+    } catch (e) {
+      _showMessage('${s.errorBackupPrefix}$e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _pickAndRestore() async {
+    final s = context.read<SettingsProvider>().strings;
+    try {
+      // No extension filter: some file providers report a ZIP under a generic
+      // type and would grey it out. The content is validated instead.
+      final picked = await FilePicker.platform.pickFiles();
+      final path = picked?.files.single.path;
+      if (path == null) return;
+      await _restore(path);
+      await FilePicker.platform.clearTemporaryFiles();
+    } catch (e) {
+      _showMessage('${s.errorBackupPrefix}$e');
+    }
+  }
+
+  Future<void> _restore(String path) async {
+    final s = context.read<SettingsProvider>().strings;
+    final diaryProvider = context.read<DiaryProvider>();
+    final taskProvider = context.read<TaskProvider>();
+    setState(() => _busy = true);
+    try {
+      final contents = await _backup.readBackup(path);
+      if (contents.notes.isEmpty && contents.tasks.isEmpty) {
+        _showMessage(s.backupEmpty);
+        return;
+      }
+      if (!mounted) return;
+      final mode = await _showRestoreDialog(
+        contents,
+        currentNotes: diaryProvider.notes.length,
+        currentTasks: taskProvider.tasks.length,
+      );
+      if (mode == null) return;
+
+      final result = await _backup.restore(contents, mode);
+      await diaryProvider.loadNotes();
+      await taskProvider.loadTasks();
+      _showMessage(s.buildImportSummary(
+          result.notesAdded, result.tasksAdded, result.alreadyPresent));
+    } on BackupException catch (e) {
+      _showMessage(switch (e.error) {
+        BackupError.notABackup => s.backupNotValid,
+        BackupError.newerVersion => s.backupNewerVersion,
+      });
+    } catch (e) {
+      _showMessage('${s.errorBackupPrefix}$e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<ImportMode?> _showRestoreDialog(
+    BackupContents contents, {
+    required int currentNotes,
+    required int currentTasks,
+  }) {
+    final s = context.read<SettingsProvider>().strings;
+    final exportedAt = contents.exportedAt;
+    final text = StringBuffer()
+      ..writeln(exportedAt == null
+          ? s.restoreBackupUndated
+          : '${s.restoreBackupFrom} '
+              '${s.formatShortDate(exportedAt)} ${DateFormat.Hm().format(exportedAt)}')
+      ..writeln('• ${s.labelEntries}: ${contents.notes.length}')
+      ..writeln('• ${s.labelPhotos}: ${contents.photos}')
+      ..writeln('• ${s.tabTasks}: ${contents.tasks.length}');
+    if (contents.missingPhotos > 0) {
+      text.writeln('• ${s.labelMissingPhotos}: ${contents.missingPhotos}');
+    }
+    if (contents.skippedRows > 0) {
+      text.writeln('• ${s.labelUnreadable}: ${contents.skippedRows}');
+    }
+    text
+      ..writeln()
+      ..writeln(s.restoreCurrent)
+      ..writeln('• ${s.labelEntries}: $currentNotes')
+      ..writeln('• ${s.tabTasks}: $currentTasks')
+      ..writeln()
+      ..write(s.restoreModesHint);
+
+    return showDialog<ImportMode>(
+      context: context,
+      builder: (ctx) => AlertDialog(
         title: Text(s.importDialogTitle),
-        content: Text(s.importDialogContent),
+        content: Text(text.toString()),
+        scrollable: true,
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(ctx),
             child: Text(s.cancel),
           ),
           TextButton(
-            onPressed: () => Navigator.pop(context, _ImportMode.merge),
+            onPressed: () => Navigator.pop(ctx, ImportMode.merge),
             child: Text(s.importMerge),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(context, _ImportMode.replace),
+            onPressed: () => Navigator.pop(ctx, ImportMode.replace),
             child: Text(s.importReplace),
           ),
         ],
@@ -85,360 +244,81 @@ class ExportScreen extends StatelessWidget {
     );
   }
 
-  Future<void> _exportByType(BuildContext context, String type) async {
-    if (type == 'JSON') {
-      await _exportJSON(context);
-    } else if (type == 'CSV') {
-      await _exportCSV(context);
-    } else if (type == 'ICS') {
-      await _exportICS(context);
-    }
-  }
+  // ---------- CSV ----------
 
-  String _buildIcsContent(List<Task> tasks) {
-    final fmt = DateFormat('yyyyMMdd');
-    final sb = StringBuffer()
-      ..writeln('BEGIN:VCALENDAR')
-      ..writeln('VERSION:2.0')
-      ..writeln('PRODID:-//MemoryDiary//EN')
-      ..writeln('CALSCALE:GREGORIAN');
-    for (final task in tasks) {
-      final safeTitle =
-          task.title.replaceAll(',', '\\,').replaceAll('\n', '\\n');
-      sb
-        ..writeln('BEGIN:VEVENT')
-        ..writeln('SUMMARY:$safeTitle')
-        ..writeln('DTSTART;VALUE=DATE:${fmt.format(task.date)}')
-        ..writeln('DTEND;VALUE=DATE:${fmt.format(task.date)}')
-        ..writeln('DESCRIPTION:Priorytet: ${task.priority}')
-        ..writeln(
-            'STATUS:${task.isCompleted ? 'COMPLETED' : 'NEEDS-ACTION'}')
-        ..writeln('END:VEVENT');
-    }
-    sb.writeln('END:VCALENDAR');
-    return sb.toString();
-  }
-
-  Future<void> _exportICS(BuildContext context) async {
+  Future<void> _exportCSV() async {
     final s = context.read<SettingsProvider>().strings;
+    final notes = context.read<DiaryProvider>().notes;
+    final tasks = context.read<TaskProvider>().tasks;
+    setState(() => _busy = true);
     try {
-      final taskProvider =
-          Provider.of<TaskProvider>(context, listen: false);
-      if (taskProvider.tasks.isEmpty) {
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(s.noTasksToExport)),
-          );
-        }
-        return;
+      final notesCsv = const ListToCsvConverter().convert([
+        ['id', 'title', 'content', 'date', 'imagePath'],
+        for (final note in notes)
+          [
+            note.id,
+            note.title,
+            note.content,
+            note.date.toIso8601String(),
+            note.coverImage?.imagePath ?? '',
+          ],
+      ]);
+      final tasksCsv = const ListToCsvConverter().convert([
+        ['id', 'title', 'date', 'isCompleted', 'priority'],
+        for (final task in tasks)
+          [
+            task.id,
+            task.title,
+            task.date.toIso8601String(),
+            task.isCompleted ? 1 : 0,
+            task.priority,
+          ],
+      ]);
+
+      final dir = await getTemporaryDirectory();
+      final files = [
+        File(p.join(dir.path, 'notes.csv')),
+        File(p.join(dir.path, 'tasks.csv')),
+      ];
+      await files[0].writeAsString(notesCsv);
+      await files[1].writeAsString(tasksCsv);
+      try {
+        if (!mounted || !await _handOff(files)) return;
+      } finally {
+        await _deleteQuietly(files);
       }
-      final icsContent = _buildIcsContent(taskProvider.tasks);
-      final directory = await getApplicationDocumentsDirectory();
-      final file =
-          File('${directory.path}/memory_diary_tasks.ics');
-      await file.writeAsString(icsContent);
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content:
-                  Text('${s.icsSavedPrefix}${file.path}')),
-        );
-      }
+      _showMessage(s.csvSaved);
     } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content: Text('${s.errorICSPrefix}$e')),
-        );
-      }
+      _showMessage('${s.errorCSVPrefix}$e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _importByType(BuildContext context, String type) async {
-    if (type == 'JSON') {
-      await _importJSON(context);
-    } else if (type == 'CSV') {
-      await _importCSV(context);
-    }
-  }
+  // ---------- ICS ----------
 
-  Future<void> _exportJSON(BuildContext context) async {
+  Future<void> _exportICS() async {
     final s = context.read<SettingsProvider>().strings;
-    try {
-      final diaryProvider =
-          Provider.of<DiaryProvider>(context, listen: false);
-      final taskProvider =
-          Provider.of<TaskProvider>(context, listen: false);
-
-      final Map<String, dynamic> data = {
-        'notes': diaryProvider.notes.map((n) => n.toMap()).toList(),
-        'tasks': taskProvider.tasks.map((t) => t.toMap()).toList(),
-      };
-
-      final jsonString = jsonEncode(data);
-      final directory = await getApplicationDocumentsDirectory();
-      final file =
-          File('${directory.path}/memory_diary_backup.json');
-      await file.writeAsString(jsonString);
-
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content:
-                  Text('${s.importSavedPrefix}${file.path}')),
-        );
-      }
-    } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content: Text('${s.errorJSONPrefix}$e')),
-        );
-      }
+    final tasks = context.read<TaskProvider>().tasks;
+    if (!tasks.any((t) => !t.isCompleted)) {
+      _showMessage(s.noTasksToExport);
+      return;
     }
-  }
-
-  Future<void> _exportCSV(BuildContext context) async {
-    final s = context.read<SettingsProvider>().strings;
+    setState(() => _busy = true);
     try {
-      final diaryProvider =
-          Provider.of<DiaryProvider>(context, listen: false);
-      final taskProvider =
-          Provider.of<TaskProvider>(context, listen: false);
-
-      String? selectedDirectory =
-          await FilePicker.platform.getDirectoryPath();
-      if (selectedDirectory == null) return;
-
-      List<List<dynamic>> notesRows = [];
-      notesRows.add(['id', 'title', 'content', 'date', 'imagePath']);
-      for (var note in diaryProvider.notes) {
-        notesRows.add([
-          note.id,
-          note.title,
-          note.content,
-          note.date.toIso8601String(),
-          note.imagePath
-        ]);
+      final dir = await getTemporaryDirectory();
+      final file = File(p.join(dir.path, 'memory-diary-tasks.ics'));
+      await file.writeAsString(buildIcsCalendar(tasks, s));
+      try {
+        if (!mounted || !await _handOff([file])) return;
+      } finally {
+        await _deleteQuietly([file]);
       }
-      String notesCsv =
-          const ListToCsvConverter().convert(notesRows);
-      final notesFile =
-          File('$selectedDirectory/notes.csv');
-      await notesFile.writeAsString(notesCsv);
-
-      List<List<dynamic>> tasksRows = [];
-      tasksRows.add(
-          ['id', 'title', 'date', 'isCompleted', 'priority']);
-      for (var task in taskProvider.tasks) {
-        tasksRows.add([
-          task.id,
-          task.title,
-          task.date.toIso8601String(),
-          task.isCompleted ? 1 : 0,
-          task.priority
-        ]);
-      }
-      String tasksCsv =
-          const ListToCsvConverter().convert(tasksRows);
-      final tasksFile =
-          File('$selectedDirectory/tasks.csv');
-      await tasksFile.writeAsString(tasksCsv);
-
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content: Text(
-                  '${s.csvSavedPrefix}$selectedDirectory')),
-        );
-      }
+      _showMessage(s.icsSaved);
     } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content: Text('${s.errorCSVPrefix}$e')),
-        );
-      }
-    }
-  }
-
-  Future<void> _importJSON(BuildContext context) async {
-    final s = context.read<SettingsProvider>().strings;
-    try {
-      final directory = await getApplicationDocumentsDirectory();
-      final file =
-          File('${directory.path}/memory_diary_backup.json');
-
-      if (!await file.exists()) {
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(s.noBackupFile)),
-          );
-        }
-        return;
-      }
-
-      if (!context.mounted) return;
-      final mode = await _showImportModeDialog(context, s);
-      if (mode == null) return;
-
-      final jsonString = await file.readAsString();
-      final dynamic decoded = jsonDecode(jsonString);
-      if (decoded is! Map<String, dynamic>) {
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(s.invalidJSON)),
-          );
-        }
-        return;
-      }
-      final data = decoded;
-
-      if (!context.mounted) return;
-      final diaryProvider =
-          Provider.of<DiaryProvider>(context, listen: false);
-      final taskProvider =
-          Provider.of<TaskProvider>(context, listen: false);
-
-      if (mode == _ImportMode.replace) {
-        await diaryProvider.clearAll();
-        await taskProvider.clearAll();
-      }
-
-      int notesAdded = 0;
-      int tasksAdded = 0;
-      int skipped = 0;
-
-      final rawNotes = data['notes'];
-      if (rawNotes is List) {
-        for (final item in rawNotes) {
-          if (item is! Map<String, dynamic>) {
-            skipped++;
-            continue;
-          }
-          final note = _noteFromMap(item);
-          if (note == null) {
-            skipped++;
-            continue;
-          }
-          await diaryProvider.addNote(note);
-          notesAdded++;
-        }
-      }
-
-      final rawTasks = data['tasks'];
-      if (rawTasks is List) {
-        for (final item in rawTasks) {
-          if (item is! Map<String, dynamic>) {
-            skipped++;
-            continue;
-          }
-          final task = _taskFromMap(item);
-          if (task == null) {
-            skipped++;
-            continue;
-          }
-          await taskProvider.addTask(task);
-          tasksAdded++;
-        }
-      }
-
-      if (context.mounted) {
-        final sNow =
-            context.read<SettingsProvider>().strings;
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(sNow.buildImportSummary(
-                notesAdded, tasksAdded, skipped))));
-      }
-    } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content: Text(
-                  '${context.read<SettingsProvider>().strings.errorJSONPrefix}$e')),
-        );
-      }
-    }
-  }
-
-  Future<void> _importCSV(BuildContext context) async {
-    final s = context.read<SettingsProvider>().strings;
-    try {
-      final diaryProvider =
-          Provider.of<DiaryProvider>(context, listen: false);
-      final taskProvider =
-          Provider.of<TaskProvider>(context, listen: false);
-
-      FilePickerResult? result = await FilePicker.platform.pickFiles(
-        allowMultiple: true,
-        type: FileType.custom,
-        allowedExtensions: ['csv'],
-      );
-
-      if (result == null) return;
-      bool importedAny = false;
-
-      for (var file in result.files) {
-        if (file.path == null) continue;
-        final File csvFile = File(file.path!);
-        final String fileName = file.name.toLowerCase();
-        final String csvString = await csvFile.readAsString();
-        List<List<dynamic>> rows =
-            const CsvToListConverter().convert(csvString, eol: '\n');
-
-        if (rows.length < 2) continue;
-
-        if (fileName.contains('notes')) {
-          for (int i = 1; i < rows.length; i++) {
-            final row = rows[i];
-            if (row.length < 5) continue;
-            final note = _noteFromMap({
-              'title': row[1].toString(),
-              'content': row[2].toString(),
-              'date': row[3].toString(),
-              'imagePath': row[4]?.toString() == 'null'
-                  ? null
-                  : row[4]?.toString(),
-            });
-            if (note == null) continue;
-            await diaryProvider.addNote(note);
-          }
-          importedAny = true;
-        } else if (fileName.contains('tasks')) {
-          for (int i = 1; i < rows.length; i++) {
-            final row = rows[i];
-            if (row.length < 5) continue;
-            final task = _taskFromMap({
-              'title': row[1].toString(),
-              'date': row[2].toString(),
-              'isCompleted':
-                  row[3] == 1 || row[3].toString() == '1',
-              'priority': row[4].toString(),
-            });
-            if (task == null) continue;
-            await taskProvider.addTask(task);
-          }
-          importedAny = true;
-        }
-      }
-
-      if (context.mounted) {
-        if (importedAny) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(s.csvImported)),
-          );
-        } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(s.csvNotRecognized)),
-          );
-        }
-      }
-    } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${s.errorCSVPrefix}$e')),
-        );
-      }
+      _showMessage('${s.errorICSPrefix}$e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -447,100 +327,127 @@ class ExportScreen extends StatelessWidget {
     final settings = context.watch<SettingsProvider>();
     final s = settings.strings;
     final gradient = settings.gradientColors;
+    final lastBackup = settings.lastBackupAt;
+    final colors = Theme.of(context).colorScheme;
 
     return Scaffold(
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+      body: Stack(
         children: [
-          Container(
+          ListView(
             padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: gradient,
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  s.exportSectionTitle,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: gradient,
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
                   ),
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  s.exportSectionSubtitle,
-                  style: const TextStyle(color: Colors.white70),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          _ExportOption(
-            icon: Icons.download_outlined,
-            title: s.exportJSON,
-            subtitle: s.exportJSONSub,
-            color: Colors.blue,
-            onTap: () => _exportByType(context, 'JSON'),
-          ),
-          _ExportOption(
-            icon: Icons.upload_outlined,
-            title: s.importJSON,
-            subtitle: s.importJSONSub,
-            color: Colors.orange,
-            onTap: () => _importByType(context, 'JSON'),
-          ),
-          _ExportOption(
-            icon: Icons.table_chart_outlined,
-            title: s.exportCSV,
-            subtitle: s.exportCSVSub,
-            color: Colors.green,
-            onTap: () => _exportByType(context, 'CSV'),
-          ),
-          _ExportOption(
-            icon: Icons.upload_file_outlined,
-            title: s.importCSV,
-            subtitle: s.importCSVSub,
-            color: Colors.teal,
-            onTap: () => _importByType(context, 'CSV'),
-          ),
-          _ExportOption(
-            icon: Icons.calendar_month_outlined,
-            title: s.exportICS,
-            subtitle: s.exportICSSub,
-            color: Colors.purple,
-            onTap: () => _exportByType(context, 'ICS'),
-          ),
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Colors.blue[50],
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Colors.blue[200]!),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.info_outline, color: Colors.grey[600]),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    s.exportFooter,
-                    style: TextStyle(
-                      color: Colors.grey[800],
-                      fontSize: 12,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      s.exportSectionTitle,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
-                  ),
+                    const SizedBox(height: 8),
+                    Text(
+                      s.exportSectionSubtitle,
+                      style: const TextStyle(color: Colors.white70),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      lastBackup == null
+                          ? s.noBackupYet
+                          : '${s.lastBackupPrefix}'
+                              '${s.formatShortDate(lastBackup)} ${DateFormat.Hm().format(lastBackup)}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(height: 16),
+              _ExportOption(
+                icon: Icons.download_outlined,
+                title: s.backupCreate,
+                subtitle: s.backupCreateSub,
+                color: Colors.blue,
+                onTap: _createBackup,
+              ),
+              _ExportOption(
+                icon: Icons.upload_outlined,
+                title: s.backupRestore,
+                subtitle: s.backupRestoreSub,
+                color: Colors.orange,
+                onTap: _pickAndRestore,
+              ),
+              if (_legacyBackup != null)
+                _ExportOption(
+                  icon: Icons.history,
+                  title: s.backupRestoreLegacy,
+                  subtitle: s.backupRestoreLegacySub,
+                  color: Colors.teal,
+                  onTap: () => _restore(_legacyBackup!.path),
+                ),
+              _ExportOption(
+                icon: Icons.table_chart_outlined,
+                title: s.exportCSV,
+                subtitle: s.exportCSVSub,
+                color: Colors.green,
+                onTap: _exportCSV,
+              ),
+              _ExportOption(
+                icon: Icons.calendar_month_outlined,
+                title: s.exportICS,
+                subtitle: s.exportICSSub,
+                color: Colors.purple,
+                onTap: _exportICS,
+              ),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: colors.secondaryContainer,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.info_outline,
+                        color: colors.onSecondaryContainer),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        s.exportFooter,
+                        style: TextStyle(
+                          color: colors.onSecondaryContainer,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
+          if (_busy)
+            const Positioned.fill(
+              child: AbsorbPointer(
+                child: ColoredBox(
+                  color: Colors.black26,
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -574,7 +481,8 @@ class _ExportOption extends StatelessWidget {
             style: const TextStyle(fontWeight: FontWeight.bold)),
         subtitle: Text(subtitle),
         trailing:
-            const Icon(Icons.arrow_right_alt, color: Colors.grey),
+            Icon(Icons.arrow_right_alt,
+                color: Theme.of(context).colorScheme.onSurfaceVariant),
         onTap: onTap,
       ),
     );

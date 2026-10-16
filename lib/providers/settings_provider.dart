@@ -15,14 +15,19 @@ class SettingsProvider extends ChangeNotifier {
   static const _langKey = 'app_language';
   static const _themeKey = 'app_theme_index';
   static const _styleKey = 'app_writing_style';
+  static const _lastBackupKey = 'last_backup_at';
 
   AppLanguage _language = AppLanguage.polish;
   int _themeIndex = 0;
   int _styleIndex = 0;
+  DateTime? _lastBackupAt;
 
   AppLanguage get language => _language;
   int get themeIndex => _themeIndex;
   int get styleIndex => _styleIndex;
+
+  /// When a backup was last handed to the save dialog or share sheet.
+  DateTime? get lastBackupAt => _lastBackupAt;
   AppStrings get strings => AppStrings.of(_language);
 
   // ── Color themes ────────────────────────────────────────────────────────────
@@ -55,8 +60,11 @@ class SettingsProvider extends ChangeNotifier {
   // ── Lifecycle ────────────────────────────────────────────────────────────────
 
   SettingsProvider() {
-    _load();
+    loaded = _load();
   }
+
+  /// Completes once the saved settings have been read.
+  late final Future<void> loaded;
 
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
@@ -69,6 +77,10 @@ class SettingsProvider extends ChangeNotifier {
     _language = AppLanguage.values[langIdx];
     _themeIndex = themeIdx;
     _styleIndex = styleIdx;
+    final lastBackup = prefs.getInt(_lastBackupKey);
+    _lastBackupAt = lastBackup == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(lastBackup);
     notifyListeners();
   }
 
@@ -96,5 +108,12 @@ class SettingsProvider extends ChangeNotifier {
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt(_styleKey, clamped);
+  }
+
+  Future<void> markBackupDone() async {
+    _lastBackupAt = DateTime.now();
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_lastBackupKey, _lastBackupAt!.millisecondsSinceEpoch);
   }
 }

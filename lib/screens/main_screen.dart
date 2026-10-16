@@ -75,7 +75,7 @@ class _MainScreenState extends State<MainScreen> {
         currentIndex: _selectedIndex,
         onTap: _onItemTapped,
         selectedItemColor: settings.primaryColor,
-        unselectedItemColor: Colors.grey[600],
+        unselectedItemColor: Theme.of(context).colorScheme.onSurfaceVariant,
         showUnselectedLabels: true,
         items: [
           BottomNavigationBarItem(

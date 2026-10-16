@@ -1,3 +1,7 @@
+import 'package:intl/intl.dart';
+
+import '../models/task.dart';
+
 enum AppLanguage { polish, english, spanish }
 
 class AppStrings {
@@ -25,8 +29,6 @@ class AppStrings {
 
   // Diary screen
   final String diaryEmpty;
-  final String deleteEntryTitle;
-  final String deleteEntryMessage;
   final String importantTasks;
   final String goToTasks;
   final String today;
@@ -60,8 +62,6 @@ class AppStrings {
 
   // Tasks screen
   final String tasksEmpty;
-  final String deleteTaskTitle;
-  final String deleteTaskMessage;
   final String taskPriorityHigh;
   final String taskPriorityMedium;
   final String taskPriorityLow;
@@ -73,36 +73,20 @@ class AppStrings {
   // Export screen
   final String exportSectionTitle;
   final String exportSectionSubtitle;
-  final String exportJSON;
-  final String exportJSONSub;
-  final String importJSON;
-  final String importJSONSub;
   final String exportCSV;
   final String exportCSVSub;
-  final String importCSV;
-  final String importCSVSub;
   final String exportICS;
   final String exportICSSub;
   final String exportFooter;
   final String importDialogTitle;
-  final String importDialogContent;
   final String importReplace;
   final String importMerge;
-  final String importSavedPrefix;
-  final String csvSavedPrefix;
-  final String icsSavedPrefix;
   final String noTasksToExport;
-  final String noBackupFile;
-  final String invalidJSON;
   final String importSummaryPrefix;
   final String importSummaryNotes;
   final String importSummaryTasks;
-  final String importSummarySkipped;
-  final String errorJSONPrefix;
   final String errorCSVPrefix;
   final String errorICSPrefix;
-  final String csvNotRecognized;
-  final String csvImported;
 
   // Settings screen
   final String settingsAISection;
@@ -126,6 +110,60 @@ class AppStrings {
   // AI language instruction appended to prompts
   final String aiLanguageInstruction;
 
+  // Backup, restore and photo date (added with the ZIP backup)
+  final String usePhotoDate;
+  final String backupCreate;
+  final String backupCreateSub;
+  final String backupRestore;
+  final String backupRestoreSub;
+  final String backupRestoreLegacy;
+  final String backupRestoreLegacySub;
+  final String lastBackupPrefix;
+  final String noBackupYet;
+  final String saveTo;
+  final String share;
+  final String backupSaved;
+  final String csvSaved;
+  final String errorBackupPrefix;
+  final String backupNotValid;
+  final String backupNewerVersion;
+  final String backupEmpty;
+  final String restoreBackupFrom;
+  final String restoreBackupUndated;
+  final String labelEntries;
+  final String labelPhotos;
+  final String labelMissingPhotos;
+  final String labelUnreadable;
+  final String restoreCurrent;
+  final String restoreModesHint;
+  final String importSummaryAlreadyPresent;
+
+  // Reading, editing, tasks and reminders (phases 2 and 3)
+  final String localeCode;
+  final String undo;
+  final String entryDeleted;
+  final String taskDeleted;
+  final String taskCompleted;
+  final String markDone;
+  final String discardChangesTitle;
+  final String discardChangesMessage;
+  final String discard;
+  final String keepEditing;
+  final String fromGallery;
+  final String takePhoto;
+  final String photoReorderHint;
+  final String tasksOverdue;
+  final String tasksUpcoming;
+  final String tasksDone;
+  final String reminderLabel;
+  final String reminderNone;
+  final String setReminder;
+  final String removeReminder;
+  final String reminderInPast;
+  final String notificationsBlocked;
+  final String notificationChannelName;
+  final String icsSaved;
+
   const AppStrings._({
     required this.languageName,
     required this.cancel,
@@ -143,8 +181,6 @@ class AppStrings {
     required this.tabTasks,
     required this.tabExport,
     required this.diaryEmpty,
-    required this.deleteEntryTitle,
-    required this.deleteEntryMessage,
     required this.importantTasks,
     required this.goToTasks,
     required this.today,
@@ -170,8 +206,6 @@ class AppStrings {
     required this.memoriesSameDay,
     required this.memoriesSameMonth,
     required this.tasksEmpty,
-    required this.deleteTaskTitle,
-    required this.deleteTaskMessage,
     required this.taskPriorityHigh,
     required this.taskPriorityMedium,
     required this.taskPriorityLow,
@@ -181,36 +215,20 @@ class AppStrings {
     required this.taskFormErrorTitle,
     required this.exportSectionTitle,
     required this.exportSectionSubtitle,
-    required this.exportJSON,
-    required this.exportJSONSub,
-    required this.importJSON,
-    required this.importJSONSub,
     required this.exportCSV,
     required this.exportCSVSub,
-    required this.importCSV,
-    required this.importCSVSub,
     required this.exportICS,
     required this.exportICSSub,
     required this.exportFooter,
     required this.importDialogTitle,
-    required this.importDialogContent,
     required this.importReplace,
     required this.importMerge,
-    required this.importSavedPrefix,
-    required this.csvSavedPrefix,
-    required this.icsSavedPrefix,
     required this.noTasksToExport,
-    required this.noBackupFile,
-    required this.invalidJSON,
     required this.importSummaryPrefix,
     required this.importSummaryNotes,
     required this.importSummaryTasks,
-    required this.importSummarySkipped,
-    required this.errorJSONPrefix,
     required this.errorCSVPrefix,
     required this.errorICSPrefix,
-    required this.csvNotRecognized,
-    required this.csvImported,
     required this.settingsAISection,
     required this.settingsAPIKeyHint,
     required this.saveAPIKeyBtn,
@@ -225,25 +243,77 @@ class AppStrings {
     required this.writingStyleDescriptions,
     required this.colorThemeNames,
     required this.aiLanguageInstruction,
+    required this.usePhotoDate,
+    required this.backupCreate,
+    required this.backupCreateSub,
+    required this.backupRestore,
+    required this.backupRestoreSub,
+    required this.backupRestoreLegacy,
+    required this.backupRestoreLegacySub,
+    required this.lastBackupPrefix,
+    required this.noBackupYet,
+    required this.saveTo,
+    required this.share,
+    required this.backupSaved,
+    required this.csvSaved,
+    required this.errorBackupPrefix,
+    required this.backupNotValid,
+    required this.backupNewerVersion,
+    required this.backupEmpty,
+    required this.restoreBackupFrom,
+    required this.restoreBackupUndated,
+    required this.labelEntries,
+    required this.labelPhotos,
+    required this.labelMissingPhotos,
+    required this.labelUnreadable,
+    required this.restoreCurrent,
+    required this.restoreModesHint,
+    required this.importSummaryAlreadyPresent,
+    required this.localeCode,
+    required this.undo,
+    required this.entryDeleted,
+    required this.taskDeleted,
+    required this.taskCompleted,
+    required this.markDone,
+    required this.discardChangesTitle,
+    required this.discardChangesMessage,
+    required this.discard,
+    required this.keepEditing,
+    required this.fromGallery,
+    required this.takePhoto,
+    required this.photoReorderHint,
+    required this.tasksOverdue,
+    required this.tasksUpcoming,
+    required this.tasksDone,
+    required this.reminderLabel,
+    required this.reminderNone,
+    required this.setReminder,
+    required this.removeReminder,
+    required this.reminderInPast,
+    required this.notificationsBlocked,
+    required this.notificationChannelName,
+    required this.icsSaved,
   });
 
-  /// Maps DB-stored Polish priority value to translated display string.
-  String translatePriority(String dbValue) {
-    switch (dbValue) {
-      case 'Ważne':
-        return taskPriorityHigh;
-      case 'Średnie':
-        return taskPriorityMedium;
-      case 'Niskie':
-        return taskPriorityLow;
-      default:
-        return dbValue;
-    }
-  }
+  String translatePriority(TaskPriority priority) => switch (priority) {
+        TaskPriority.high => taskPriorityHigh,
+        TaskPriority.medium => taskPriorityMedium,
+        TaskPriority.low => taskPriorityLow,
+      };
 
-  String buildImportSummary(int notes, int tasks, int skipped) {
+  /// "wtorek, 14 października 2026"
+  String formatLongDate(DateTime date) =>
+      DateFormat.yMMMMEEEEd(localeCode).format(date);
+
+  /// "wt., 14 paź 2026"
+  String formatShortDate(DateTime date) =>
+      DateFormat.yMMMEd(localeCode).format(date);
+
+  String buildImportSummary(int notes, int tasks, int alreadyPresent) {
     var s = '$importSummaryPrefix $notes $importSummaryNotes, $tasks $importSummaryTasks';
-    if (skipped > 0) s += ' ($importSummarySkipped $skipped)';
+    if (alreadyPresent > 0) {
+      s += ' ($importSummaryAlreadyPresent: $alreadyPresent)';
+    }
     return s;
   }
 
@@ -276,8 +346,6 @@ class AppStrings {
     tabTasks: 'Zadania',
     tabExport: 'Eksport',
     diaryEmpty: 'Brak wpisów. Dodaj pierwszy!',
-    deleteEntryTitle: 'Usuń wpis',
-    deleteEntryMessage: 'Czy na pewno chcesz usunąć ten wpis?',
     importantTasks: 'Ważne zadania',
     goToTasks: 'przejdź do zadań',
     today: 'Dziś',
@@ -303,8 +371,6 @@ class AppStrings {
     memoriesSameDay: 'W tym dniu w przeszłości',
     memoriesSameMonth: 'W tym miesiącu w przeszłości',
     tasksEmpty: 'Brak zadań. Zaplanuj coś!',
-    deleteTaskTitle: 'Usuń zadanie',
-    deleteTaskMessage: 'Czy na pewno chcesz usunąć to zadanie?',
     taskPriorityHigh: 'Ważne',
     taskPriorityMedium: 'Średnie',
     taskPriorityLow: 'Niskie',
@@ -314,39 +380,20 @@ class AppStrings {
     taskFormErrorTitle: 'Proszę podać treść zadania',
     exportSectionTitle: 'Eksportuj Twoje Dane',
     exportSectionSubtitle: 'Utwórz kopię zapasową lub podziel się swoimi wspomnieniami',
-    exportJSON: 'Eksportuj do JSON',
-    exportJSONSub: 'Zapisz kopię w pamięci urządzenia',
-    importJSON: 'Importuj z JSON',
-    importJSONSub: 'Przywróć kopię zapasową',
     exportCSV: 'Eksportuj do CSV',
     exportCSVSub: 'Otwórz w Excelu (notes.csv, tasks.csv)',
-    importCSV: 'Importuj z CSV',
-    importCSVSub: 'Przywróć z plików CSV',
     exportICS: 'Eksportuj do ICS',
-    exportICSSub: 'Zaimportuj zadania do kalendarza',
-    exportFooter: 'Pliki będą zapisane w folderze aplikacji.',
-    importDialogTitle: 'Import danych',
-    importDialogContent:
-        'Jak chcesz zaimportować dane?\n\n'
-        '• Zastąp — usuwa istniejące dane i importuje kopię\n'
-        '• Scal — dodaje dane z kopii do istniejących',
+    exportICSSub: 'Otwarte zadania jako wydarzenia całodniowe',
+    exportFooter: 'Kopia zawiera wszystkie wpisy, zadania i zdjęcia. Przechowuj ją poza telefonem.',
+    importDialogTitle: 'Przywracanie kopii',
     importReplace: 'Zastąp',
     importMerge: 'Scal',
-    importSavedPrefix: 'Zapisano kopię w: ',
-    csvSavedPrefix: 'Zapisano CSV w: ',
-    icsSavedPrefix: 'Zapisano ICS w: ',
-    noTasksToExport: 'Brak zadań do eksportu.',
-    noBackupFile: 'Brak pliku kopii zapasowej (memory_diary_backup.json)',
-    invalidJSON: 'Nieprawidłowy format pliku JSON',
+    noTasksToExport: 'Brak otwartych zadań do eksportu.',
     importSummaryPrefix: 'Zaimportowano:',
     importSummaryNotes: 'wpisów',
     importSummaryTasks: 'zadań',
-    importSummarySkipped: 'pominięto',
-    errorJSONPrefix: 'Błąd eksportu JSON: ',
     errorCSVPrefix: 'Błąd eksportu CSV: ',
     errorICSPrefix: 'Błąd eksportu ICS: ',
-    csvNotRecognized: 'Nie rozpoznano plików (nazwa musi zawierać "notes" lub "tasks")',
-    csvImported: 'Pomyślnie zaimportowano wybrane pliki CSV!',
     settingsAISection: 'Konfiguracja AI',
     settingsAPIKeyHint: 'Aby korzystać z funkcji AI, wprowadź swój klucz API Google Gemini.',
     saveAPIKeyBtn: 'Zapisz Klucz API',
@@ -367,6 +414,59 @@ class AppStrings {
     ],
     colorThemeNames: ['Fioletowy', 'Niebieski', 'Zielony', 'Pomarańczowy', 'Czerwony'],
     aiLanguageInstruction: 'Odpowiedz w języku polskim.',
+    usePhotoDate: 'Użyć daty zdjęcia',
+    backupCreate: 'Utwórz kopię zapasową',
+    backupCreateSub: 'Jeden plik ZIP: wpisy, zadania i zdjęcia',
+    backupRestore: 'Przywróć kopię zapasową',
+    backupRestoreSub: 'Wybierz plik kopii (.zip)',
+    backupRestoreLegacy: 'Przywróć starą kopię JSON',
+    backupRestoreLegacySub: 'Kopia z poprzedniej wersji aplikacji (bez zdjęć)',
+    lastBackupPrefix: 'Ostatnia kopia: ',
+    noBackupYet: 'Nie utworzono jeszcze kopii zapasowej',
+    saveTo: 'Zapisz w…',
+    share: 'Udostępnij…',
+    backupSaved: 'Kopia zapasowa zapisana',
+    csvSaved: 'Zapisano pliki CSV',
+    errorBackupPrefix: 'Błąd kopii zapasowej: ',
+    backupNotValid: 'To nie jest prawidłowy plik kopii zapasowej.',
+    backupNewerVersion:
+        'Tę kopię utworzono w nowszej wersji aplikacji. Najpierw zaktualizuj aplikację.',
+    backupEmpty: 'Kopia nie zawiera żadnych danych.',
+    restoreBackupFrom: 'Kopia z',
+    restoreBackupUndated: 'Zawartość kopii',
+    labelEntries: 'Wpisy',
+    labelPhotos: 'Zdjęcia',
+    labelMissingPhotos: 'Brakujące zdjęcia',
+    labelUnreadable: 'Nieczytelne pozycje (zostaną pominięte)',
+    restoreCurrent: 'Obecnie w pamiętniku',
+    restoreModesHint:
+        '• Zastąp — usuwa obecne dane i wczytuje kopię\n• Scal — dodaje tylko to, czego jeszcze nie ma',
+    importSummaryAlreadyPresent: 'już istniało',
+    localeCode: 'pl',
+    undo: 'Cofnij',
+    entryDeleted: 'Wpis usunięty',
+    taskDeleted: 'Zadanie usunięte',
+    taskCompleted: 'Zadanie zrobione',
+    markDone: 'Oznacz jako zrobione',
+    discardChangesTitle: 'Odrzucić zmiany?',
+    discardChangesMessage: 'Niezapisane zmiany zostaną utracone.',
+    discard: 'Odrzuć',
+    keepEditing: 'Edytuj dalej',
+    fromGallery: 'Z galerii',
+    takePhoto: 'Zrób zdjęcie',
+    photoReorderHint: 'Przytrzymaj zdjęcie, aby zmienić kolejność',
+    tasksOverdue: 'Zaległe',
+    tasksUpcoming: 'Nadchodzące',
+    tasksDone: 'Zrobione',
+    reminderLabel: 'Przypomnienie',
+    reminderNone: 'Brak',
+    setReminder: 'Ustaw',
+    removeReminder: 'Usuń przypomnienie',
+    reminderInPast: 'Ta godzina już minęła — przypomnienie się nie pojawi.',
+    notificationsBlocked:
+        'Powiadomienia są wyłączone dla tej aplikacji. Włącz je w ustawieniach telefonu, aby dostać przypomnienie.',
+    notificationChannelName: 'Przypomnienia o zadaniach',
+    icsSaved: 'Zapisano plik kalendarza',
   );
 
   // ─── ENGLISH ────────────────────────────────────────────────────────────────
@@ -387,8 +487,6 @@ class AppStrings {
     tabTasks: 'Tasks',
     tabExport: 'Export',
     diaryEmpty: 'No entries yet. Add your first!',
-    deleteEntryTitle: 'Delete entry',
-    deleteEntryMessage: 'Are you sure you want to delete this entry?',
     importantTasks: 'Important tasks',
     goToTasks: 'go to tasks',
     today: 'Today',
@@ -414,8 +512,6 @@ class AppStrings {
     memoriesSameDay: 'On this day in the past',
     memoriesSameMonth: 'This month in the past',
     tasksEmpty: 'No tasks yet. Plan something!',
-    deleteTaskTitle: 'Delete task',
-    deleteTaskMessage: 'Are you sure you want to delete this task?',
     taskPriorityHigh: 'Important',
     taskPriorityMedium: 'Medium',
     taskPriorityLow: 'Low',
@@ -425,39 +521,20 @@ class AppStrings {
     taskFormErrorTitle: 'Please enter a task title',
     exportSectionTitle: 'Export Your Data',
     exportSectionSubtitle: 'Create a backup or share your memories',
-    exportJSON: 'Export to JSON',
-    exportJSONSub: 'Save a backup to device storage',
-    importJSON: 'Import from JSON',
-    importJSONSub: 'Restore a backup',
     exportCSV: 'Export to CSV',
     exportCSVSub: 'Open in Excel (notes.csv, tasks.csv)',
-    importCSV: 'Import from CSV',
-    importCSVSub: 'Restore from CSV files',
     exportICS: 'Export to ICS',
-    exportICSSub: 'Import tasks into your calendar',
-    exportFooter: 'Files will be saved in the app folder.',
-    importDialogTitle: 'Import data',
-    importDialogContent:
-        'How do you want to import data?\n\n'
-        '• Replace — deletes existing data and imports the backup\n'
-        '• Merge — adds data from the backup to existing data',
+    exportICSSub: 'Open tasks as all-day events',
+    exportFooter: 'A backup contains all entries, tasks and photos. Keep a copy outside this phone.',
+    importDialogTitle: 'Restore backup',
     importReplace: 'Replace',
     importMerge: 'Merge',
-    importSavedPrefix: 'Backup saved to: ',
-    csvSavedPrefix: 'CSV saved to: ',
-    icsSavedPrefix: 'ICS saved to: ',
-    noTasksToExport: 'No tasks to export.',
-    noBackupFile: 'No backup file found (memory_diary_backup.json)',
-    invalidJSON: 'Invalid JSON file format',
+    noTasksToExport: 'No open tasks to export.',
     importSummaryPrefix: 'Imported:',
     importSummaryNotes: 'entries',
     importSummaryTasks: 'tasks',
-    importSummarySkipped: 'skipped',
-    errorJSONPrefix: 'JSON export error: ',
     errorCSVPrefix: 'CSV export error: ',
     errorICSPrefix: 'ICS export error: ',
-    csvNotRecognized: 'Files not recognized (name must contain "notes" or "tasks")',
-    csvImported: 'Selected CSV files imported successfully!',
     settingsAISection: 'AI Configuration',
     settingsAPIKeyHint: 'To use AI features, enter your Google Gemini API key.',
     saveAPIKeyBtn: 'Save API Key',
@@ -478,6 +555,60 @@ class AppStrings {
     ],
     colorThemeNames: ['Purple', 'Blue', 'Green', 'Orange', 'Red'],
     aiLanguageInstruction: 'Respond in English.',
+    usePhotoDate: 'Use photo date',
+    backupCreate: 'Create backup',
+    backupCreateSub: 'One ZIP file: entries, tasks and photos',
+    backupRestore: 'Restore backup',
+    backupRestoreSub: 'Choose a backup file (.zip)',
+    backupRestoreLegacy: 'Restore old JSON backup',
+    backupRestoreLegacySub: 'Backup from an earlier app version (no photos)',
+    lastBackupPrefix: 'Last backup: ',
+    noBackupYet: 'No backup created yet',
+    saveTo: 'Save to…',
+    share: 'Share…',
+    backupSaved: 'Backup saved',
+    csvSaved: 'CSV files saved',
+    errorBackupPrefix: 'Backup error: ',
+    backupNotValid: 'This is not a valid backup file.',
+    backupNewerVersion:
+        'This backup was made by a newer version of the app. Update the app first.',
+    backupEmpty: 'The backup contains no data.',
+    restoreBackupFrom: 'Backup from',
+    restoreBackupUndated: 'Backup contents',
+    labelEntries: 'Entries',
+    labelPhotos: 'Photos',
+    labelMissingPhotos: 'Missing photos',
+    labelUnreadable: 'Unreadable items (will be skipped)',
+    restoreCurrent: 'Currently in the diary',
+    restoreModesHint:
+        '• Replace — deletes current data and loads the backup\n• Merge — adds only what is not there yet',
+    importSummaryAlreadyPresent: 'already present',
+    localeCode: 'en',
+    undo: 'Undo',
+    entryDeleted: 'Entry deleted',
+    taskDeleted: 'Task deleted',
+    taskCompleted: 'Task done',
+    markDone: 'Mark as done',
+    discardChangesTitle: 'Discard changes?',
+    discardChangesMessage: 'Your unsaved changes will be lost.',
+    discard: 'Discard',
+    keepEditing: 'Keep editing',
+    fromGallery: 'From gallery',
+    takePhoto: 'Take a photo',
+    photoReorderHint: 'Long-press a photo to reorder',
+    tasksOverdue: 'Overdue',
+    tasksUpcoming: 'Upcoming',
+    tasksDone: 'Done',
+    reminderLabel: 'Reminder',
+    reminderNone: 'None',
+    setReminder: 'Set',
+    removeReminder: 'Remove reminder',
+    reminderInPast:
+        'That time has already passed, so no reminder will be shown.',
+    notificationsBlocked:
+        'Notifications are turned off for this app. Turn them on in the phone settings to get the reminder.',
+    notificationChannelName: 'Task reminders',
+    icsSaved: 'Calendar file saved',
   );
 
   // ─── SPANISH ────────────────────────────────────────────────────────────────
@@ -498,8 +629,6 @@ class AppStrings {
     tabTasks: 'Tareas',
     tabExport: 'Exportar',
     diaryEmpty: 'Sin entradas. ¡Añade la primera!',
-    deleteEntryTitle: 'Eliminar entrada',
-    deleteEntryMessage: '¿Estás seguro de que quieres eliminar esta entrada?',
     importantTasks: 'Tareas importantes',
     goToTasks: 'ir a tareas',
     today: 'Hoy',
@@ -525,8 +654,6 @@ class AppStrings {
     memoriesSameDay: 'En este día en el pasado',
     memoriesSameMonth: 'Este mes en el pasado',
     tasksEmpty: 'Sin tareas. ¡Planifica algo!',
-    deleteTaskTitle: 'Eliminar tarea',
-    deleteTaskMessage: '¿Estás seguro de que quieres eliminar esta tarea?',
     taskPriorityHigh: 'Importante',
     taskPriorityMedium: 'Media',
     taskPriorityLow: 'Baja',
@@ -536,39 +663,20 @@ class AppStrings {
     taskFormErrorTitle: 'Por favor introduce un título de tarea',
     exportSectionTitle: 'Exportar tus datos',
     exportSectionSubtitle: 'Crea una copia de seguridad o comparte tus recuerdos',
-    exportJSON: 'Exportar a JSON',
-    exportJSONSub: 'Guardar copia en el dispositivo',
-    importJSON: 'Importar desde JSON',
-    importJSONSub: 'Restaurar copia de seguridad',
     exportCSV: 'Exportar a CSV',
     exportCSVSub: 'Abrir en Excel (notes.csv, tasks.csv)',
-    importCSV: 'Importar desde CSV',
-    importCSVSub: 'Restaurar desde archivos CSV',
     exportICS: 'Exportar a ICS',
-    exportICSSub: 'Importar tareas al calendario',
-    exportFooter: 'Los archivos se guardarán en la carpeta de la aplicación.',
-    importDialogTitle: 'Importar datos',
-    importDialogContent:
-        '¿Cómo quieres importar los datos?\n\n'
-        '• Reemplazar — elimina los datos existentes e importa la copia\n'
-        '• Combinar — añade datos de la copia a los existentes',
+    exportICSSub: 'Tareas pendientes como eventos de día completo',
+    exportFooter: 'La copia contiene todas las entradas, tareas y fotos. Guárdala fuera del teléfono.',
+    importDialogTitle: 'Restaurar copia',
     importReplace: 'Reemplazar',
     importMerge: 'Combinar',
-    importSavedPrefix: 'Copia guardada en: ',
-    csvSavedPrefix: 'CSV guardado en: ',
-    icsSavedPrefix: 'ICS guardado en: ',
-    noTasksToExport: 'No hay tareas para exportar.',
-    noBackupFile: 'No se encontró el archivo de copia de seguridad',
-    invalidJSON: 'Formato de archivo JSON inválido',
+    noTasksToExport: 'No hay tareas pendientes para exportar.',
     importSummaryPrefix: 'Importado:',
     importSummaryNotes: 'entradas',
     importSummaryTasks: 'tareas',
-    importSummarySkipped: 'omitido',
-    errorJSONPrefix: 'Error al exportar JSON: ',
     errorCSVPrefix: 'Error al exportar CSV: ',
     errorICSPrefix: 'Error al exportar ICS: ',
-    csvNotRecognized: 'Archivos no reconocidos (el nombre debe contener "notes" o "tasks")',
-    csvImported: '¡Archivos CSV importados correctamente!',
     settingsAISection: 'Configuración de IA',
     settingsAPIKeyHint: 'Para usar funciones de IA, introduce tu clave API de Google Gemini.',
     saveAPIKeyBtn: 'Guardar clave API',
@@ -589,5 +697,58 @@ class AppStrings {
     ],
     colorThemeNames: ['Morado', 'Azul', 'Verde', 'Naranja', 'Rojo'],
     aiLanguageInstruction: 'Responde en español.',
+    usePhotoDate: '¿Usar la fecha de la foto',
+    backupCreate: 'Crear copia de seguridad',
+    backupCreateSub: 'Un archivo ZIP: entradas, tareas y fotos',
+    backupRestore: 'Restaurar copia de seguridad',
+    backupRestoreSub: 'Elige un archivo de copia (.zip)',
+    backupRestoreLegacy: 'Restaurar copia JSON antigua',
+    backupRestoreLegacySub: 'Copia de una versión anterior (sin fotos)',
+    lastBackupPrefix: 'Última copia: ',
+    noBackupYet: 'Aún no se ha creado ninguna copia',
+    saveTo: 'Guardar en…',
+    share: 'Compartir…',
+    backupSaved: 'Copia de seguridad guardada',
+    csvSaved: 'Archivos CSV guardados',
+    errorBackupPrefix: 'Error de copia de seguridad: ',
+    backupNotValid: 'Este no es un archivo de copia válido.',
+    backupNewerVersion:
+        'Esta copia se creó con una versión más reciente. Actualiza primero la aplicación.',
+    backupEmpty: 'La copia no contiene datos.',
+    restoreBackupFrom: 'Copia del',
+    restoreBackupUndated: 'Contenido de la copia',
+    labelEntries: 'Entradas',
+    labelPhotos: 'Fotos',
+    labelMissingPhotos: 'Fotos que faltan',
+    labelUnreadable: 'Elementos ilegibles (se omitirán)',
+    restoreCurrent: 'Actualmente en el diario',
+    restoreModesHint:
+        '• Reemplazar — elimina los datos actuales y carga la copia\n• Combinar — añade solo lo que aún no existe',
+    importSummaryAlreadyPresent: 'ya existían',
+    localeCode: 'es',
+    undo: 'Deshacer',
+    entryDeleted: 'Entrada eliminada',
+    taskDeleted: 'Tarea eliminada',
+    taskCompleted: 'Tarea hecha',
+    markDone: 'Marcar como hecha',
+    discardChangesTitle: '¿Descartar cambios?',
+    discardChangesMessage: 'Se perderán los cambios no guardados.',
+    discard: 'Descartar',
+    keepEditing: 'Seguir editando',
+    fromGallery: 'De la galería',
+    takePhoto: 'Hacer una foto',
+    photoReorderHint: 'Mantén pulsada una foto para reordenarla',
+    tasksOverdue: 'Atrasadas',
+    tasksUpcoming: 'Próximas',
+    tasksDone: 'Hechas',
+    reminderLabel: 'Recordatorio',
+    reminderNone: 'Ninguno',
+    setReminder: 'Poner',
+    removeReminder: 'Quitar recordatorio',
+    reminderInPast: 'Esa hora ya pasó, así que no se mostrará el recordatorio.',
+    notificationsBlocked:
+        'Las notificaciones están desactivadas para esta app. Actívalas en los ajustes del teléfono para recibir el recordatorio.',
+    notificationChannelName: 'Recordatorios de tareas',
+    icsSaved: 'Archivo de calendario guardado',
   );
 }
